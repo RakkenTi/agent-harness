@@ -1,0 +1,31 @@
+.local-packages {
+  overflow-wrap: anywhere;
+  margin: 12px 0 16px;
+}
+.local-packages .row,
+.package-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.local-packages .row {
+  justify-content: space-between;
+}
+.local-packages [aria-pressed='true'] {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+.local-packages input[type='number'] {
+  width: 5rem;
+}
+.local-packages input[type='file'] {
+  max-width: 100%;
+}
+.local-packages details {
+  margin: 8px 0;
+}
+.local-packages progress {
+  max-width: 100%;
+}

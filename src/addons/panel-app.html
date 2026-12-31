@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EsKDsSUPm7GKdQjSxGn+gTPpKKZs1CFq51AaeERs2jU='; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>Local data panel</title>
+<style>
+:root{color-scheme:light dark;font:14px/1.5 system-ui;background:Canvas;color:CanvasText}
+body{margin:0;overflow-wrap:anywhere}main{padding:12px}h1,h2,h3{font-size:1rem;margin:0 0 8px}h1{font-size:1.15rem}
+nav,header,footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block:8px}
+button,input,select{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:6px;padding:4px 8px;max-width:100%}
+button,summary{cursor:pointer}button:hover,button[aria-pressed=true]{background:Highlight;color:HighlightText}
+output{display:block;margin-block:10px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:8px;margin-bottom:10px}
+article,details{padding:10px;border:1px solid GrayText;border-radius:8px;margin-bottom:6px}
+summary{font-weight:600}meter{display:block;width:100%;height:16px}dl{margin:0}dt{font-size:.85rem;font-weight:600}dd{margin:0 0 6px;white-space:pre-wrap}
+table{table-layout:fixed;width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid GrayText;text-align:start;vertical-align:top}
+td{white-space:pre-wrap}th,td,summary,dd,h3{unicode-bidi:plaintext}
+</style>
+</head>
+<body>
+<main hidden>
+<h1></h1>
+<nav aria-label="Views"></nav>
+<header>
+<input type="search" maxlength="128" placeholder="Search rows" aria-label="Search rows" autocomplete="off" spellcheck="false">
+<button id="clear">Reset filters</button>
+</header>
+<output aria-live="polite"></output>
+<div id="view"></div>
+</main>
+<script>
+(() => {
+  'use strict'
+  if (window === parent) return
+  const send = data => parent.postMessage({jsonrpc:'2.0', ...data}, '*')
+  const notify = (method, params = {}) => send({method, params})
+  const find = selector => document.querySelector(selector)
+  const append = (container, tag, text) => {
+    const node = document.createElement(tag)
+    if (text !== undefined) node.textContent = String(text)
+    container.append(node)
+    return node
+  }
+  const resize = () => notify('ui/notifications/size-changed', {height:Math.ceil(find('main').getBoundingClientRect().height)})
+  function render(result) {
+    const {columns, rows} = result.structuredContent
+    const panel = result._meta['agent-harness/panel']
+    const value = (row, name) => row[columns.indexOf(name)]
+    const root = find('#view')
+    const search = find('input')
+    const options = (node, labels) => labels.forEach(text => append(node,'option',text))
+    find('h1').textContent = panel.title
+    let active = 0
+    const tabs = panel.views.map(({label}, index) => {
+      const button = append(find('nav'),'button',label)
+      button.onclick = () => {active = index; refresh()}
+      return button
+    })
+    let facet, choices
+    if (panel.filter) {
+      choices = [...new Set(rows.map(row => value(row,panel.filter)))]
+      facet = append(find('header'),'select')
+      facet.setAttribute('aria-label','Filter by '+panel.filter)
+      options(facet,['All · '+panel.filter, ...choices])
+      facet.onchange = refresh
+    }
+    const grouped = (records, column) => {
+      const groups = new Map()
+      for (const row of records) {
+        const key = value(row, column)
+        if (!groups.has(key)) groups.set(key,[])
+        groups.get(key).push(row)
+      }
+      return groups
+    }
+    function cards(container, records, heading, fields) {
+      const grid = append(container,'section')
+      for (const row of records) {
+        const card = append(grid,'article')
+        append(card,'h3',value(row,heading))
+        const info = append(card,'dl')
+        for (const field of fields) {
+          append(info,'dt',field)
+          append(info,'dd',value(row,field))
+        }
+      }
+    }
+    function totals(records, view) {
+      const abs = n => n < 0n ? -n : n
+      const data = [...grouped(records,view.group)].map(([key,items]) => ({
+        key, items, amount: view.measure
+          ? items.reduce((sum,row) => sum + BigInt(value(row,view.measure)),0n)
+          : BigInt(items.length)
+      }))
+      const peak = data.reduce((max,d) => abs(d.amount)>max ? abs(d.amount) : max,1n)
+      append(root,'h2',(view.measure ? 'Sum of '+view.measure : 'Rows')+' by '+view.group)
+      append(root,'p','Bars show magnitude. Expand a group to inspect its rows.')
+      for (const {key,items,amount} of data) {
+        const details = append(root,'details')
+        const summary = append(details,'summary',String(key)+' · '+amount)
+        const meter = append(summary,'meter')
+        meter.setAttribute('aria-hidden','true')
+        meter.max = 10000
+        meter.value = Number(abs(amount)*10000n/peak)
+        details.ontoggle = () => {
+          if (details.open && !details.querySelector('section')) {
+            cards(details,items,view.group,columns.filter(c => c !== view.group))
+          }
+          resize()
+        }
+      }
+    }
+    function compare(records, view) {
+      if (records.length < 2) return append(root,'p','Show at least two rows to compare.')
+      const controls = append(root,'footer')
+      const pair = ['First row','Second row'].map((label,index) => {
+        const select = append(controls,'select')
+        select.setAttribute('aria-label',label)
+        options(select,records.map(row => (rows.indexOf(row)+1)+' · '+value(row,view.heading)))
+        select.selectedIndex = index
+        select.onchange = draw
+        return select
+      })
+      const label = append(controls,'label')
+      const changed = append(label,'input')
+      changed.type = 'checkbox'
+      changed.onchange = draw
+      label.append(' Differences only')
+      const target = append(root,'div')
+      function draw() {
+        target.replaceChildren()
+        const [left,right] = pair.map(node => records[node.selectedIndex])
+        const fields = view.fields.filter(f => !changed.checked || value(left,f)!==value(right,f))
+        if (left === right) append(target,'p','Choose two different rows.')
+        else if (!fields.length) append(target,'p','No differences in these fields.')
+        else {
+          const table = append(target,'table')
+          const header = table.createTHead().insertRow()
+          for (const text of ['Field', ...pair.map(s => s.selectedOptions[0].textContent)]) append(header,'th',text).scope = 'col'
+          const body = table.createTBody()
+          for (const field of fields) {
+            const row = body.insertRow()
+            append(row,'th',field).scope = 'row'
+            for (const item of [left,right]) append(row,'td',value(item,field))
+          }
+        }
+        resize()
+      }
+      draw()
+    }
+    function refresh() {
+      const query = search.value.trim().toLowerCase()
+      const records = rows.filter(row =>
+        (!facet || !facet.selectedIndex || value(row,panel.filter) === choices[facet.selectedIndex-1]) &&
+        row.some(cell => String(cell).toLowerCase().includes(query)))
+      tabs.forEach((button,i) => {button.ariaPressed = String(i===active)})
+      find('output').textContent = records.length+' of '+rows.length+' rows'
+      const view = panel.views[active]
+      root.replaceChildren()
+      if (!records.length) append(root,'p','No matching rows.')
+      else if (view.kind === 'compare') compare(records,view)
+      else if (view.kind === 'totals') totals(records,view)
+      else if (view.kind === 'cards' && view.group) {
+        for (const [key, items] of grouped(records,view.group)) {
+          append(root,'h2',String(key)+' · '+items.length)
+          cards(root,items,view.heading,view.fields)
+        }
+      } else if (view.kind === 'cards') cards(root,records,view.heading,view.fields)
+      resize()
+    }
+    search.oninput = refresh
+    find('#clear').onclick = () => {search.value = ''; if (facet) facet.selectedIndex = 0; refresh()}
+    find('main').hidden = false
+    refresh()
+  }
+  let phase = 0
+  const protocolVersion = '2026-01-26'
+  addEventListener('message', ({source, origin, data}) => {
+    if (source !== parent || origin !== 'null' || data?.jsonrpc !== '2.0') return
+    if (!phase && data.id === 1 && data.result?.protocolVersion === protocolVersion) {
+      phase = 1
+      notify('ui/notifications/initialized')
+    } else if (phase === 1 && data.method === 'ui/notifications/tool-input') {
+      phase = 2
+    } else if (phase === 2 && data.method === 'ui/notifications/tool-result') {
+      phase = 3
+      render(data.params)
+    } else if (data.method === 'ui/resource-teardown') {
+      phase = 4
+      document.body.replaceChildren()
+      send({id:data.id,result:{}})
+    }
+  })
+  send({id:1, method:'ui/initialize',params:{protocolVersion,appCapabilities:{},appInfo:{name:'offline-panel',version:'1.0.0'}}})
+})()
+</script>
+</body>
+</html>

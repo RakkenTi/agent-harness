@@ -1,0 +1,74 @@
+.pt-checks,
+.pt-checks fieldset,
+.pt-checks label,
+.pc-output,
+.pc-output > div {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.pt-checks {
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+}
+.pt-checks fieldset {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pt-checks :is(p, small) {
+  margin: 0;
+}
+.pt-checks small {
+  display: block;
+  color: var(--muted);
+}
+.pt-checks textarea {
+  resize: vertical;
+  font-family: monospace;
+}
+.pt-checks :is(select, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+.pt-checks fieldset button {
+  justify-self: start;
+}
+.pt-checks [role='alert'],
+.pt-checks [data-status='issues'] {
+  color: var(--error);
+}
+.pt-checks [data-status='passed'] {
+  color: var(--sky);
+}
+.pt-checks article {
+  border-top: 1px solid var(--line);
+}
+.pt-checks .pc-summary,
+.pc-running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  gap: 8px;
+  width: 100%;
+  padding-block: 9px;
+}
+.pc-summary[aria-expanded='true'] {
+  background: var(--hover);
+}
+.pc-output {
+  padding: 12px;
+  user-select: text;
+}
+.pc-output > div {
+  gap: 3px;
+}
+.pc-output details {
+  color: var(--muted);
+  font-size: 0.9rem;
+}

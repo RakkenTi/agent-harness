@@ -1,0 +1,84 @@
+{
+  "api": 1,
+  "id": "sample",
+  "name": "Editorial review",
+  "version": "1.0.0",
+  "description": "Propose editorial work and check supplied headings locally.",
+  "platform": "any",
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "tools": [],
+  "entries": [
+    {
+      "id": "language",
+      "kind": "role",
+      "title": "Terminology specialist",
+      "body": "Check {{topic}} for inconsistent terminology. Cite the two uses and suggest clearer wording.",
+      "contribution": {
+        "version": 1,
+        "worker": "researcher"
+      }
+    },
+    {
+      "id": "headings",
+      "kind": "recipe",
+      "title": "Heading checks",
+      "body": "Review the following headings for clarity.\n{{headings}}",
+      "contribution": {
+        "version": 1,
+        "checks": [
+          {
+            "title": "Distinct lines",
+            "field": "headings",
+            "rule": {
+              "kind": "uniqueLines"
+            }
+          },
+          {
+            "title": "No unresolved placeholders",
+            "field": "headings",
+            "rule": {
+              "kind": "excludes",
+              "text": "TODO"
+            }
+          },
+          {
+            "title": "Within 500 bytes",
+            "field": "headings",
+            "rule": {
+              "kind": "maxBytes",
+              "limit": 500
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "pass",
+      "kind": "workflow",
+      "title": "Editorial pass",
+      "body": "Review {{topic}}. Return suggestions for a separate decision.",
+      "contribution": {
+        "version": 1,
+        "steps": [
+          {
+            "id": "terms",
+            "title": "Compare terms",
+            "specialist": "language"
+          },
+          {
+            "id": "headings",
+            "title": "List headings"
+          },
+          {
+            "id": "notes",
+            "title": "Combine evidence for review",
+            "after": [
+              "terms",
+              "headings"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

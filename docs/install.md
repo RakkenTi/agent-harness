@@ -1,0 +1,50 @@
+# Install, verify and recover
+
+Choose a file from the [official releases](https://github.com/RakkenTi/agent-harness/releases) for your platform. Download its matching `.sha256` file. A checksum detects a mismatch with the published bytes. It cannot authenticate the publisher. If the value differs, discard that copy and check the release. Use a source build if your device requires a different trust model.
+
+## Windows x64
+
+Run the following in PowerShell from the download directory. The two hashes should match.
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.0-x64-setup.exe
+Get-Content -LiteralPath .\Agent-Harness-1.0.0-x64-setup.exe.sha256
+```
+
+Use an ordinary Windows account with the [Microsoft WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) installed. Run the checked setup file. Choose the desktop shortcut and sign-in behavior you want. The application installs at `%LOCALAPPDATA%\Programs\Agent Harness Desktop\Agent Harness Desktop.exe`.
+
+For Windows editing, install Git and open the project root. Before approving commits, run `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` privately in that repository. Check both identities, especially the email address. Set `user.name` and `user.email` with `git config --local` if you want the identity to apply only to this project. GitHub users can choose their [GitHub no-reply address](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference). A task board or a read-only conversation does not require a commit identity.
+
+Use **Quit** in Settings or the tray before backing up, repairing, upgrading or removing the application. Closing a window can leave the supervisor running. Save any pending notes and edits first. Copy the complete `%LOCALAPPDATA%\dev.agentharness.universal\workspace-v1` directory to a protected backup and back up project folders separately. Keep backups private. Some locally protected data depends on the original Windows user.
+
+For repair, quit, verify the same installer and run it again. For removal use **Installed apps**. Setup preserves the local profile. A new release should be evaluated against a separate copy of your project first.
+
+## Fedora 45 x86_64
+
+```sh
+sha256sum --check Agent-Harness-1.0.0-fc45.x86_64.rpm.sha256
+sudo dnf install ./Agent-Harness-1.0.0-fc45.x86_64.rpm
+```
+
+## Ubuntu 24.04 amd64
+
+```sh
+sha256sum --check Agent-Harness-1.0.0-amd64.deb.sha256
+sudo apt install ./Agent-Harness-1.0.0-amd64.deb
+```
+
+Only proceed with installation after a successful checksum check and if local policy accepts an unsigned package. Both Linux packages provide `agent-harness-desktop`. Launch it from the desktop menu as your normal account. The app requires a graphical session. Optional integrations can require a running keyring, session bus, or working user namespaces. No package repository or signing root is installed.
+
+## macOS on Apple silicon
+
+```sh
+shasum -a 256 -c Agent-Harness-1.0.0-arm64.app.zip.sha256
+```
+
+After verification, expand the archive and move **Agent Harness Desktop.app** to Applications if your device allows it. The bundle has no Developer ID signature or notarization. macOS may refuse to launch it. Keep Gatekeeper enabled and follow [Apple's guidance](https://support.apple.com/en-us/102445). A local build is another option.
+
+## Restore a previous environment
+
+This edition starts with its own data. It does not import earlier installations, share update tickets or enroll devices. Keep any earlier installation and profile until you have verified the new one. Do not point an older application at a newer database.
+
+On Linux or macOS, quit before copying the complete application data directory for `dev.agentharness.universal`, including its `desktop` folder. Back up your project separately. Preserve ownership and file protections. If an upgrade fails, quit all instances, retain the failed profile for recovery, and restore a verified matching application and closed-profile backup together. Check the task board, notes and project permissions before starting more work.

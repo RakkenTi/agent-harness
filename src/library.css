@@ -1,0 +1,114 @@
+.lib-panel,
+.lib-fields,
+.lib-detail,
+.lib-form,
+.lib-access {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lib-fields {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.lib-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.lib-row .grow {
+  flex: 1;
+}
+.lib-row strong {
+  flex: 1 1 45%;
+}
+.lib-panel :is(.lib-detail, .lib-form) label {
+  display: grid;
+  gap: 6px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lib-panel :is(.lib-detail, .lib-form) label > :is(input, textarea, select) {
+  width: 100%;
+}
+.lib-panel textarea {
+  resize: vertical;
+  min-height: 110px;
+}
+.lib-fields pre {
+  margin: 0;
+  border: 1px solid var(--line);
+  max-height: 38vh;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.lib-item {
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+}
+.lib-item > svg:first-child {
+  color: var(--sky);
+}
+.lib-item span,
+.lib-proof {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+.lib-item strong {
+  font-weight: 550;
+}
+.lib-panel summary {
+  cursor: pointer;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+.lib-panel :is(.lib-form, .lib-access, .lib-detail) > button {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+}
+.lib-access {
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  gap: 8px;
+}
+.lib-access h3 {
+  margin: 0;
+}
+.lib-origin {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding-inline: 10px;
+  border-left: 2px solid var(--sky);
+  grid-template-columns: minmax(0, 1fr);
+}
+.lib-origin details pre {
+  margin-block: 8px;
+}
+.lib-origin summary {
+  color: var(--sky);
+}
+.lib-proof {
+  border-left: 2px solid var(--line);
+  padding-inline: 10px;
+}
+.lib-panel small {
+  line-height: 1.45;
+}
+.lib-panel p {
+  margin: 0;
+}

@@ -1,0 +1,4 @@
+# Windows checkouts must reproduce the release's exact input digests.
+* text=auto eol=lf
+/src-tauri/icons/** binary
+/vendor/*.bin binary

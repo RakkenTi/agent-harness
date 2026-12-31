@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 290 40" class="agent-signature" role="img" aria-label="Agent Harness">
+<style>
+  .agent-signature:root { color-scheme: light dark; }
+  .agent-signature path:nth-of-type(1) { fill: light-dark(#315a8e, #a9cbfc); }
+  .agent-signature path:nth-of-type(2) { fill: light-dark(#476b96, #7ca7de); }
+  .agent-signature path:nth-of-type(3), .agent-signature text { fill: light-dark(#192b43, #e6f1ff); }
+  @media (forced-colors: active) {
+    .agent-signature path:nth-of-type(n), .agent-signature text { fill: CanvasText; }
+  }
+</style>
+<g transform="scale(.4)"><path fill-rule="evenodd" d="M44 19H59V81H44Z M78 19H93V81H78Z" fill="#8fbcfc"/><path fill-rule="evenodd" d="M6 81L31 19H53L46 34H40L21 81Z" fill="#e6f1ff"/><path fill-rule="evenodd" d="M26 66L32 52H63L70 39H85V46L74 66Z" fill="#b3d7ff"/></g>
+<text x="48" y="30" font-family="Segoe UI, sans-serif" font-size="28" font-weight="600" fill="#e6f1ff">Agent Harness</text></svg>

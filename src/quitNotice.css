@@ -1,0 +1,42 @@
+.toast.quit-notice {
+  width: min(420px, calc(100vw - 32px));
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px 14px;
+  gap: 8px;
+}
+dialog .toast.quit-notice {
+  width: auto;
+  max-height: min(32vh, 220px);
+}
+.quit-notice p {
+  margin: 0;
+}
+.quit-notice div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.quit-notice button {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.chat-head .scheduled-update {
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--sky);
+  font-size: 12px;
+  padding: 4px 7px;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .chat-head .scheduled-update span {
+    display: none;
+  }
+}

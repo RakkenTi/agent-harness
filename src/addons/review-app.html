@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-z3Ywk3EUc9j2PvVLFL8Bck/c93hUDba/xOVd5NGwfMs='; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
+<title>Review results</title>
+<style>
+:root{color-scheme:light dark;font:14px/1.5 system-ui;background:Canvas;color:CanvasText}
+body{margin:0}iframe{display:block;border:0;width:100%;height:100vh}
+main{padding:10px}header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,input{font:inherit;color:inherit;background:transparent;border:1px solid GrayText;border-radius:6px;padding:4px 8px}
+button{cursor:pointer}button:hover,button[aria-pressed=true]{background:Highlight;color:HighlightText}
+input{max-width:82vw}output{display:block;margin:8px 0}table{width:100%;border-collapse:collapse}
+th,td{padding:5px;border-bottom:1px solid GrayText;text-align:left;overflow-wrap:anywhere;unicode-bidi:plaintext}
+th button{border:0;font-weight:600}td{white-space:pre-wrap}th:first-child{width:2em}
+</style>
+</head>
+<body>
+<main hidden>
+<header>
+<input type="search" maxlength="128" placeholder="Filter results" aria-label="Filter results" autocomplete="off" spellcheck="false">
+<button id="selected" aria-pressed="false">Selected only</button>
+<button id="clear">Clear selection</button>
+</header>
+<output aria-live="polite"></output>
+<table><thead><tr><th>Pick</th></tr></thead><tbody></tbody></table>
+</main>
+<script>
+(() => {
+  'use strict'
+  if (window === parent) return
+  const send = data => parent.postMessage({jsonrpc:'2.0', ...data}, '*')
+  const notify = (method, params = {}) => send({method, params})
+  const find = selector => document.querySelector(selector)
+  if (document.documentElement.hasAttribute('data-proxy')) {
+    // Only the shell receives a resource. Its child has no reference to the
+    // native host bridge, and the proxy does not forward arbitrary RPC.
+    let child
+    const toHost = new Set(['ui/initialize','ui/notifications/initialized','ui/notifications/size-changed'])
+    const toView = new Set(['ui/notifications/tool-input','ui/notifications/tool-result','ui/resource-teardown'])
+    addEventListener('message', ({source, data}) => {
+      if (data?.jsonrpc !== '2.0') return
+      if (source === parent) {
+        if (!child && data.method === 'ui/notifications/sandbox-resource-ready') {
+          child = document.createElement('iframe')
+          child.title = 'Review tool results'
+          child.sandbox = 'allow-scripts'
+          child.referrerPolicy = 'no-referrer'
+          child.srcdoc = data.params.html
+          document.body.replaceChildren(child)
+        } else if (child && (toView.has(data.method) || (data.id === 1 && data.result))) {
+          child.contentWindow.postMessage(data, '*')
+        }
+      } else if (child && source === child.contentWindow &&
+                 (toHost.has(data.method) || (data.id === 2 && data.result))) {
+        parent.postMessage(data, '*')
+      }
+    })
+    notify('ui/notifications/sandbox-proxy-ready')
+    return
+  }
+  function render(result) {
+    const data = result.structuredContent
+    const columns = data?.columns || ['Result']
+    const rows = data?.rows || result.content[0].text.split(/\r?\n/).slice(0,100).map(line => [line])
+    const chosen = new Set()
+    const filter = find('input')
+    const selected = find('#selected')
+    let sort = -1, direction = 1
+    const headers = columns.map((column, index) => {
+      const button = document.createElement('button')
+      const cell = document.createElement('th')
+      button.textContent = column
+      button.onclick = () => {
+        direction = sort === index ? -direction : 1
+        sort = index
+        refresh()
+      }
+      cell.append(button)
+      find('thead tr').append(cell)
+      return cell
+    })
+    function refresh() {
+      const query = filter.value.trim().toLowerCase()
+      const indices = rows.map((_,i)=>i).filter(i =>
+        (selected.ariaPressed !== 'true' || chosen.has(i)) &&
+        rows[i].some(v => String(v).toLowerCase().includes(query)))
+      if (sort >= 0) indices.sort((a,b) => {
+        const x = rows[a][sort], y = rows[b][sort]
+        return direction * (typeof x === 'number' && typeof y === 'number'
+          ? x-y : String(x).localeCompare(String(y),undefined,{numeric:true}))
+      })
+      headers.forEach((cell,i) => cell.setAttribute('aria-sort', i !== sort ? 'none' : direction === 1 ? 'ascending' : 'descending'))
+      const body = find('tbody')
+      body.replaceChildren()
+      for (const index of indices) {
+        const row = body.insertRow()
+        const pick = document.createElement('input')
+        pick.type = 'checkbox'
+        pick.setAttribute('aria-label','Select row '+(index+1))
+        pick.checked = chosen.has(index)
+        pick.onchange = () => {
+          if (pick.checked) chosen.add(index)
+          else chosen.delete(index)
+          if (selected.ariaPressed === 'true') refresh()
+          else count()
+        }
+        row.insertCell().append(pick)
+        for (const cell of rows[index]) row.insertCell().textContent = String(cell)
+      }
+      function count() {
+        find('output').textContent = indices.length+' shown · '+chosen.size+' selected'
+      }
+      count()
+      notify('ui/notifications/size-changed',{height:Math.ceil(find('main').getBoundingClientRect().height)})
+    }
+    filter.oninput = refresh
+    selected.onclick = () => {selected.ariaPressed = String(selected.ariaPressed !== 'true'); refresh()}
+    find('#clear').onclick = () => {chosen.clear(); selected.ariaPressed = 'false'; refresh()}
+    find('main').hidden = false
+    refresh()
+  }
+  let phase = 0
+  const protocolVersion = '2026-01-26'
+  addEventListener('message', ({source, data}) => {
+    if (source !== parent || data?.jsonrpc !== '2.0') return
+    if (!phase && data.id === 1 && data.result?.protocolVersion === protocolVersion) {
+      phase = 1
+      notify('ui/notifications/initialized')
+    } else if (phase === 1 && data.method === 'ui/notifications/tool-input') {
+      phase = 2
+    } else if (phase === 2 && data.method === 'ui/notifications/tool-result') {
+      phase = 3
+      render(data.params)
+    } else if (data.method === 'ui/resource-teardown') {
+      phase = 4
+      document.body.replaceChildren()
+      send({id:data.id,result:{}})
+    }
+  })
+  send({id:1, method:'ui/initialize',params:{protocolVersion,appCapabilities:{},appInfo:{name:'offline-review',version:'1.0.0'}}})
+})()
+</script>
+</body>
+</html>

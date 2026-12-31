@@ -1,0 +1,15 @@
+config_version=5
+
+[application]
+config/name="Extension motion fixture"
+run/main_scene="res://stage.tscn"
+
+[display]
+window/size/viewport_width=640
+window/size/viewport_height=360
+window/stretch/mode="canvas_items"
+window/vsync/vsync_mode=0
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.035, 0.063, 0.12, 1)

@@ -1,0 +1,452 @@
+.portable,
+.portable-loading {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+}
+.portable-loading {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+}
+.pt-edits {
+  width: min(960px, calc(100% - 32px));
+  margin: 24px auto;
+  overflow-wrap: anywhere;
+}
+.pt-edits,
+.pt-review,
+.pt-edits label,
+.pt-edits fieldset,
+.pt-review section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pt-edits label {
+  gap: 5px;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+.pt-edits :is(input, select, textarea) {
+  color: var(--text);
+  width: 100%;
+}
+.pt-edits textarea {
+  resize: vertical;
+  font-family: monospace;
+  white-space: pre;
+}
+.pt-edits fieldset,
+.pt-review section {
+  margin: 0;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.pt-edits legend,
+.pt-check {
+  color: var(--sky);
+  font-size: 0.95rem;
+}
+.pt-buttons {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pt-buttons label {
+  flex: 1 1 14rem;
+}
+.pt-edits button {
+  justify-self: start;
+  white-space: normal;
+}
+.pt-images {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.pt-images > div {
+  min-width: 0;
+}
+.pt-edits pre {
+  max-height: 38vh;
+  overflow: auto;
+  background: var(--nav);
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+.pt-edits h3 {
+  margin: 0;
+}
+.pt-review summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+.pt-review .pt-diff {
+  padding: 0;
+  tab-size: 4;
+  margin: 8px 0 0;
+}
+.pt-diff > span {
+  display: block;
+  padding-inline: 10px;
+  font-variant-ligatures: none;
+}
+.pt-diff [data-mark='+'] {
+  background: color-mix(in srgb, #41b883 15%, transparent);
+}
+.pt-diff [data-mark='-'] {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+}
+.pt-diff [data-mark='@'] {
+  color: var(--sky);
+}
+.pt-check .pt-advice {
+  color: var(--text);
+}
+.pt-quota {
+  display: grid;
+  gap: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.pt-quota > div:not(.pt-buttons) {
+  display: grid;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.pt-quota small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.pt-check svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.pt-edits [role='alert'] {
+  color: var(--error);
+}
+.portable {
+  display: flex;
+  isolation: isolate;
+}
+.portable aside {
+  background: var(--nav);
+  display: flex;
+  flex-direction: column;
+  width: 256px;
+  flex: none;
+  padding: 20px 12px 14px;
+  border-right: 1px solid var(--line);
+}
+.pt-brand,
+.pt-project,
+.pt-work > header,
+.pt-work > header > span,
+.pt-running,
+.portable form,
+.pt-composer > div,
+.pt-inner article > div,
+.pt-bottom [role='alert'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pt-brand {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0 0 18px 10px;
+}
+.pt-brand > svg,
+.pt-empty > svg,
+.pt-running > svg {
+  color: var(--sky);
+}
+.pt-brand button,
+.pt-project button,
+.pt-running button,
+.pt-bottom [role='alert'] button {
+  margin-left: auto;
+  flex: none;
+}
+.pt-add {
+  border: 1px solid var(--line);
+  margin: 0 3px 14px;
+  padding: 9px 12px;
+}
+.portable nav {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+.pt-project {
+  margin: 14px 0 4px;
+  padding-left: 10px;
+  color: var(--muted);
+  font-size: 0.91rem;
+  font-weight: 600;
+}
+.pt-project > svg {
+  flex: none;
+}
+.pt-chat {
+  width: 100%;
+  padding: 8px 12px 8px 23px;
+  color: var(--muted);
+}
+.pt-chat[aria-current='page'] {
+  color: var(--text);
+  background: var(--hover);
+}
+.pt-chat[aria-current='page'] svg {
+  color: var(--sky);
+}
+.portable form {
+  gap: 1px;
+  margin-bottom: 6px;
+}
+.portable > aside > details {
+  border-top: 1px solid var(--line);
+  padding: 14px 8px 4px;
+  font-size: 0.88rem;
+  color: var(--muted);
+  max-height: 43%;
+  overflow: auto;
+}
+.portable summary {
+  cursor: pointer;
+}
+.portable > aside > details p {
+  margin-top: 9px;
+}
+.pt-work {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.pt-work > header {
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.pt-work > header > .grow {
+  flex-basis: 9rem;
+  min-width: 0;
+}
+.pt-work > header > .grow div,
+.pt-work > header > span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.pt-work > header > span {
+  gap: 6px;
+  flex: none;
+}
+.pt-scroll {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.pt-inner,
+.pt-bottom {
+  width: min(780px, calc(100% - 44px));
+  margin-inline: auto;
+}
+.pt-inner {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 0;
+  gap: 25px;
+}
+.pt-inner article {
+  padding: 3px 12px;
+  border-left: 2px solid transparent;
+}
+.pt-inner article[data-role='note'] {
+  border-left-color: var(--line);
+}
+.pt-inner article[data-role='note'] strong {
+  color: var(--muted);
+}
+.pt-inner article[data-role='assistant'] strong {
+  color: var(--sky);
+}
+.pt-inner article[data-role='error'],
+.pt-bottom [role='alert'] {
+  color: var(--error);
+}
+.pt-inner article p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1.04rem;
+  line-height: 1.65;
+}
+.pt-empty {
+  margin: auto;
+  text-align: center;
+  max-width: min(400px, 100%);
+}
+.pt-empty > svg {
+  height: 30px;
+  width: 30px;
+  stroke-width: 1.5;
+}
+.pt-empty h1 {
+  margin: 12px 0 9px;
+  font-size: 1.52rem;
+  line-height: 1.26;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pt-empty p,
+.pt-running {
+  color: var(--muted);
+}
+.pt-empty button,
+.pt-older {
+  margin-top: 15px;
+  color: var(--sky);
+  background: var(--card);
+}
+.pt-older {
+  margin: 0 auto;
+}
+.pt-running {
+  padding-inline: 10px;
+  font-size: 0.9rem;
+}
+.pt-bottom {
+  padding: 8px 0 16px;
+}
+.pt-bottom [role='alert'] {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.pt-bottom small {
+  display: block;
+  text-align: center;
+  margin-top: 8px;
+}
+.pt-composer {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px;
+}
+.pt-routing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  margin-block: 6px;
+}
+.pt-routing .pr-selector {
+  border: 0;
+  padding: 0;
+}
+.pt-routing .pr-inline > div:not([hidden]) {
+  max-height: min(36vh, 25rem);
+}
+.pt-routing small {
+  text-align: left;
+  margin: 0;
+}
+.pt-composer:focus-within {
+  border-color: var(--sky);
+}
+.pt-composer > textarea {
+  width: 100%;
+  min-height: 64px;
+  max-height: 24vh;
+  resize: vertical;
+  display: block;
+  border: none;
+  outline: none;
+  background: transparent;
+}
+.pt-composer > div {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+@media (max-width: 760px) {
+  .portable aside {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    box-shadow: 10px 0 32px #0005;
+  }
+  .pt-inner,
+  .pt-bottom {
+    width: calc(100% - 28px);
+  }
+}
+@media (max-height: 600px) {
+  .pt-composer > textarea {
+    min-height: 42px;
+    height: 42px;
+  }
+  .pt-bottom {
+    padding-bottom: 6px;
+  }
+  .pt-empty > svg {
+    display: none;
+  }
+  .pt-inner {
+    padding: 10px 0;
+  }
+}
+
+.pt-progress ol {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  border-block: 1px solid var(--line);
+}
+.pt-progress li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 12px 4px;
+}
+.pt-progress li + li {
+  border-top: 1px solid var(--line);
+}
+.pt-progress small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.pt-progress strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.93rem;
+  font-weight: 500;
+}
+.pt-progress :is([data-phase="working"], [data-phase="checking"], [data-phase="saved"], [data-phase="verified"]) strong {
+  color: var(--sky);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-progress :is([data-phase="working"], [data-phase="checking"]) svg {
+    animation: pt-active 1.5s linear infinite;
+  }
+}
+@keyframes pt-active {
+  to { transform: rotate(360deg); }
+}

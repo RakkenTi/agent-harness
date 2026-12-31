@@ -1,0 +1,30 @@
+.popup.studio-feedback { width:min(540px,100%); max-height:min(62vh,540px); padding:14px;gap:10px;grid-template-columns:minmax(0,1fr) }
+.studio-feedback input:not([type=checkbox]) {width:100%;min-width:0}
+.studio-feedback label{display:flex;align-items:flex-start;gap:10px;border-top:1px solid #414650;padding-top:10px}
+.studio-feedback label span {display:grid;overflow-wrap:anywhere;white-space:pre-wrap;gap:5px;min-width:0}
+.studio-feedback .feedback-actions{display:flex;flex-wrap:wrap;gap:6px}
+.studio-feedback .feedback-actions:last-child{position:sticky;bottom:-14px;background:#23262d;padding:8px 0}
+.studio-feedback summary{cursor:pointer;color:var(--muted)}
+.studio-feedback .companion-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px}
+.companion-list>div{display:grid;align-content:start;gap:6px;border:1px solid #414650;border-radius:9px;padding:8px}
+.studio-feedback .companion-list button{width:100%;padding:7px;background:#303a49;color:var(--accent);white-space:normal}
+.studio-feedback .companion-list button:hover{background:#38475c}
+.studio-feedback .companion-routes button{display:block;text-align:left;background:transparent;padding:6px 4px;font-size:13px}
+.studio-feedback .companion-routes summary{padding:5px 0}
+.companion-list small{line-height:1.45}
+.companion-list [role=alert]{color:#ffc08e}
+.companion-manager{grid-column:1/-1;overflow-wrap:anywhere}
+.companion-manager>summary{padding:6px 0}
+.companion-manager>div{display:grid;gap:6px;padding:6px 0}
+.companion-manager>div>div{display:flex;gap:6px;flex-wrap:wrap}
+.studio-feedback .companion-manager button{width:auto}
+.studio-feedback .companion-manager :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.studio-feedback .audio-cues{padding:10px;border:1px solid #414650;border-radius:9px}
+.audio-cues>summary{font-weight:600;color:var(--accent)}
+.audio-cues>small,.audio-cues>div,.audio-cues fieldset{display:grid;gap:8px;border:0;padding:0;margin:9px 0 0;min-width:0;overflow-wrap:anywhere}
+.audio-cues>div{border-top:1px solid #414650;padding-top:10px}
+.studio-feedback .audio-cues label{display:grid;grid-template-columns:auto 1fr;border:0;align-items:center;padding:0}
+.studio-feedback .audio-cues textarea,.studio-feedback .audio-cues audio,.studio-feedback .audio-cues select{min-width:0;width:100%;height:auto}
+.studio-feedback .audio-cues audio{height:40px}
+.studio-feedback .audio-cues textarea{min-height:68px;padding:8px;border:1px solid #414650;background:#18191c;border-radius:7px;resize:vertical}
+.studio-feedback .draft-preview pre{margin:6px 0;max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}

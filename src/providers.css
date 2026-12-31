@@ -1,0 +1,335 @@
+.pr-evidence {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.sw-label .pr-node {
+  text-transform: none;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.pr-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  container: providers / inline-size;
+  color: var(--text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pr-editor * {
+  min-width: 0;
+  max-width: 100%;
+}
+.pr-editor small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.pr-row,
+.pr-nav,
+.pr-tools {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.pr-editor .pr-last {
+  margin-inline-start: auto;
+}
+.pr-editor .pr-fill {
+  flex: 1 1 15rem;
+}
+.pr-editor svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.pr-editor button {
+  white-space: normal;
+  min-height: 32px;
+  gap: 6px;
+}
+.pr-editor button.primary {
+  background: var(--sky);
+  color: var(--nav);
+}
+.pr-editor label {
+  display: grid;
+  gap: 5px;
+  align-items: start;
+}
+.pr-editor .pr-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.pr-editor input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--sky);
+  flex: none;
+  margin: 0;
+}
+.pr-editor :is(select, input:not([type='checkbox'])) {
+  width: 100%;
+}
+.pr-editor input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.pr-editor .pr-warn {
+  color: var(--error);
+}
+.pr-editor .pr-ready {
+  color: #a1d9c4;
+}
+.pr-inline {
+  min-width: 0;
+  max-width: 100%;
+}
+.pr-inline > button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: normal;
+  color: var(--muted);
+}
+.pr-inline > button svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.pr-inline > button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.pr-inline > div:not([hidden]) {
+  max-height: min(52vh, 34rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-block: 4px;
+}
+.pr-selector .pr-result {
+  border-top: 1px solid var(--line);
+}
+.form-pop .pr-inline > div:not([hidden]) {
+  max-height: none;
+  overflow: visible;
+}
+.form-pop:has(.pr-inline) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pr-selector label {
+  justify-content: stretch;
+}
+.pr-selector .pr-result > div {
+  display: grid;
+  gap: 3px;
+}
+.pr-preflight {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.pr-preflight li {
+  display: grid;
+  gap: 3px 10px;
+  padding-block: 7px;
+  border-top: 1px solid var(--line);
+}
+@container providers (min-width: 28rem) {
+  .pr-preflight li {
+    grid-template-columns: 8rem minmax(0, 1fr);
+  }
+}
+.pr-direct {
+  border-block: 1px solid var(--line);
+  padding-block: 4px;
+}
+.pr-direct > button {
+  width: 100%;
+  justify-content: flex-start;
+  font-weight: 600;
+}
+.pr-direct > button[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.pr-direct > div:not([hidden]),
+.pr-result {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: 8px;
+}
+.pr-account {
+  margin: 0;
+}
+.pr-account .pr-result {
+  padding: 9px 12px;
+  font-variant-numeric: tabular-nums;
+  background: var(--nav);
+  border-radius: 8px;
+}
+.pr-direct .pr-toggle {
+  align-items: flex-start;
+}
+.pr-direct .pr-toggle input {
+  margin-top: 0.24em;
+}
+.pr-direct .pr-account input[type='password'] {
+  font-family: system-ui, sans-serif;
+}
+.pr-direct .pr-account input[type='password']::-ms-reveal {
+  display: none;
+}
+.pr-editor .pr-warn,
+.pr-editor .pr-ready {
+  line-height: 1.5;
+}
+.pr-nav {
+  border-bottom: 1px solid var(--line);
+}
+.pr-nav button {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  padding-inline: 6px;
+}
+.pr-nav button[aria-pressed='true'] {
+  border-bottom-color: var(--sky);
+  color: var(--sky);
+}
+.pr-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pr-money {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pr-money input,
+.pr-editor dd,
+.pr-editor footer {
+  font-variant-numeric: tabular-nums;
+}
+.pr-editor .pr-box {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 12px;
+}
+.pr-chain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: color-mix(in srgb, var(--nav) 60%, transparent);
+  border-radius: 12px;
+}
+.pr-chain li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+}
+.pr-chain li + li {
+  border-top: 1px solid var(--line);
+}
+.pr-chain li.pr-pause {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.91rem;
+  gap: 14px;
+  padding-inline-start: 16px;
+}
+.pr-chain .pr-rank {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  height: 26px;
+  background: var(--hover);
+  color: var(--sky);
+  font-variant-numeric: tabular-nums;
+}
+.pr-tools {
+  gap: 1px;
+}
+.pr-tools button {
+  padding: 7px;
+  justify-content: center;
+}
+.pr-editor .pr-grants {
+  color: var(--sky);
+  justify-content: flex-start;
+  padding-inline: 0;
+}
+.pr-editor details summary small {
+  margin: 4px 0 0;
+}
+.pr-editor details summary {
+  cursor: pointer;
+}
+.pr-editor dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 12px;
+}
+.pr-editor dt {
+  color: var(--muted);
+}
+.pr-editor dd {
+  margin: 0;
+  user-select: text;
+}
+.pr-editor footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  padding-block: 9px;
+  display: grid;
+  gap: 7px;
+  z-index: 1;
+}
+.pr-editor :is(button, input, summary, select) {
+  scroll-margin-bottom: 100px;
+}
+@container providers (max-width:400px) {
+  .pr-chain li {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 5px 10px;
+  }
+  .pr-tools {
+    grid-column: 2;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .pr-editor .pr-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pr-editor footer {
+    position: static;
+  }
+  .pr-nav {
+    gap: 3px;
+  }
+}
+@media (forced-colors: active) {
+  .pr-nav button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}

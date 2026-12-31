@@ -1,0 +1,26 @@
+[
+  {
+    "id": "files",
+    "api": 1,
+    "version": "1.0.0",
+    "name": "Output checklist",
+    "access": "Local result metadata",
+    "description": "Shows requested outputs in Verification. Uses the files already assigned to workers."
+  },
+  {
+    "id": "blender",
+    "api": 1,
+    "version": "1.0.0",
+    "name": "Blender",
+    "access": "Local installation metadata",
+    "description": "Finds the newest installed version or uses BLENDER_PATH. Shares its location with media workers."
+  },
+  {
+    "id": "godot",
+    "api": 1,
+    "version": "1.0.0",
+    "name": "Godot",
+    "access": "Project tools and captures",
+    "description": "Adds scene testing and captures in Godot projects. Required verification still applies."
+  }
+]

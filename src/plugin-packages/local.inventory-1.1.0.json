@@ -1,0 +1,37 @@
+{
+  "id": "local.inventory",
+  "name": "Asset inventory",
+  "publisher": "Agent Harness",
+  "api": [
+    1,
+    1
+  ],
+  "os": [
+    "windows"
+  ],
+  "tools": [],
+  "conflicts": [],
+  "activation": "explicit",
+  "migration": "retain-limit",
+  "uninstall": "remove-settings-retain-evidence",
+  "dependencies": {},
+  "description": "Inspect task progress and output types in this project. Propose a read-only review in the current draft.",
+  "entryPoints": [
+    "inventory",
+    "progress",
+    "review-draft",
+    "artifact-list"
+  ],
+  "permissions": [
+    "task-metadata",
+    "artifact-metadata"
+  ],
+  "settings": {
+    "limit": [
+      1,
+      50,
+      10
+    ]
+  },
+  "version": "1.1.0"
+}

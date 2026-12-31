@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Agent Harness Desktop",
+  "identifier": "dev.agentharness.universal",
+  "version": "1.0.0",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "windows": [ { "label": "main", "title": "Agent Harness Desktop", "width": 1280, "height": 840, "minWidth": 480, "minHeight": 440, "resizable": true, "decorations": false, "visible": false, "backgroundColor": "#15171b" } ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'sha256-z3Ywk3EUc9j2PvVLFL8Bck/c93hUDba/xOVd5NGwfMs=' 'sha256-EsKDsSUPm7GKdQjSxGn+gTPpKKZs1CFq51AaeERs2jU='; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/32x32.png"] }
+}

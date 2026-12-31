@@ -1,0 +1,200 @@
+.hub-client {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+  container: hub / inline-size;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  color: var(--text);
+  line-height: 1.5;
+}
+.hub-client * {
+  min-width: 0;
+  max-width: 100%;
+}
+.hub-client :is(label, form, .hub-card, details[open], .hub-event) {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.hub-client .hub-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 12px;
+}
+.hub-client label {
+  gap: 5px;
+}
+.hub-client small {
+  color: var(--muted);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.hub-client :is(h3, p) {
+  margin: 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.hub-client :is(input, textarea, label select) {
+  box-sizing: border-box;
+  width: 100%;
+}
+.hub-client textarea {
+  resize: vertical;
+  min-height: 4.5em;
+}
+.hub-client button,
+.hub-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.hub-client button {
+  width: fit-content;
+  min-height: 34px;
+  white-space: normal;
+}
+.hub-client button.primary {
+  background: var(--sky, #a8d7f4);
+  color: #10212c;
+}
+.hub-client svg {
+  height: 18px;
+  width: 18px;
+  flex: none;
+}
+.hub-client .warning {
+  color: var(--error, #ffb9a0);
+}
+.hub-line :last-child:not(:first-child) {
+  margin-inline-start: auto;
+}
+.hub-grid {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.hub-client :is(summary, .hub-event) {
+  border-block-start: 1px solid var(--line);
+  padding: 10px 0;
+}
+.hub-client summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.hub-event {
+  gap: 4px;
+}
+.hub-client .hub-attach {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+  border-block: 1px solid var(--line);
+}
+.hub-binding {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 10px;
+  margin-block: 6px;
+  min-width: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--sky);
+  background: var(--card);
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.hub-binding[role='alert'] {
+  color: var(--error);
+  border-inline-start-color: var(--error);
+}
+.hub-binding > span {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.hub-binding svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.hub-binding button {
+  margin-inline-start: auto;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+}
+.hub-binding small {
+  color: var(--muted);
+  margin: 0;
+  display: block;
+  text-align: start;
+}
+.hub-binding bdi {
+  white-space: pre-wrap;
+}
+.hub-client .hub-attach {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+  border-block: 1px solid var(--line);
+}
+.hub-binding {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 10px;
+  margin-block: 6px;
+  min-width: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--sky);
+  background: var(--card);
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.hub-binding[role='alert'] {
+  color: var(--error);
+  border-inline-start-color: var(--error);
+}
+.hub-binding > span {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.hub-binding svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.hub-binding button {
+  margin-inline-start: auto;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+}
+.hub-binding small {
+  color: var(--muted);
+  margin: 0;
+  display: block;
+  text-align: start;
+}
+.hub-binding bdi {
+  white-space: pre-wrap;
+}
+@container hub (max-width:380px) {
+  .hub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hub-client .hub-card {
+    padding: 10px;
+  }
+}

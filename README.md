@@ -1,0 +1,39 @@
+# Agent Harness Desktop
+
+Agent Harness helps you split work into assignments, review each worker's changes, and keep the evidence for a decision alongside the task. You can start with a folder and a local task board. Model use is optional.
+
+[Downloads and checksums](https://github.com/RakkenTi/agent-harness/releases/latest) · [Installation and recovery](docs/install.md) · [Build and test](docs/build.md) · [Adapter contract](docs/adapters.md)
+
+## Choose a desktop
+
+| System | Package | What you can use |
+| --- | --- | --- |
+| Windows x64 | Current-user setup | Full supervisor with Git worktrees, scheduling, worker controls, side chats, activity, diagnostics, verification, terminal, tray and optional local integrations |
+| Fedora 45 x86_64 | RPM | Portable desktop with project conversations, notes, task boards, library, project knowledge, checks and review of proposed text edits |
+| Ubuntu 24.04 amd64 | DEB | Portable desktop with the same review workflow and Linux desktop integrations |
+| macOS on Apple silicon | App archive | Portable desktop with the same local project and text review workflow. Some Linux-specific providers, notifications and helpers are unavailable. |
+
+The portable desktop can coordinate up to eight independent text assignments. Windows has additional controls for scheduling, running tools and isolating worker edits. See **Desktop capabilities** or the relevant settings page for the features available on the current host.
+
+## Try it without a model
+
+1. Open a disposable project folder and check its path. Start with read access.
+2. Open **Task board**. Add two tasks with owners and acceptance criteria. Inspect the second and add the first as a prerequisite.
+3. Move both to review. Save a note on the second, reopen the board and confirm that the note returned.
+4. Approve the first task, then the second. Reopen just the second with feedback. The first should stay complete.
+
+On Windows, inspect an assignment in **Activity** and use **Ask in side chat** for a local status check. Use **Verification** for technical evidence. A successful check and your approval are recorded separately.
+
+## Before running a worker
+
+* Install and sign in to a compatible local Codex CLI for account-backed requests. Availability depends on the CLI, your account and the requested capability. No model, account, API credit or subscription is included.
+* Review **Model providers** before enabling alternatives. A routing preference does not grant permission to share text, authorize a charge or prove remaining credit. Unconfirmed costs keep their reservations. The shared budget view shows where those holds came from.
+* Trust only projects whose code you are willing to run. Project checks and local programs can use your operating-system permissions. A read-only model request may still be able to read files outside the project. Check the task, allowed paths, provider and relevant inputs before sending.
+* Save or commit existing work first. The Windows editing workflow can initialize Git, commit verified changes and deliver to a configured branch when permitted. Check your Git name, email, branch and remote before granting access. Use a project-specific identity if needed. Publishing requires separate approval.
+* Add-ons and remote collaboration require their own setup and permissions. This distribution includes no hosted service, private project data, external editor installation or paid media account.
+
+## Release policy
+
+Version 1.0.0 uses a separate application identity and profile. Installation is manual. The downloads carry SHA-256 checksums and have no publisher signature. The Apple silicon bundle uses an ad hoc code signature and is unnotarized. There is no configured automatic update source. Keep your operating system's trust settings in place.
+
+Original project code is available under the [MIT License](LICENSE). Dependencies retain their own [licenses and notices](THIRD-PARTY-NOTICES.txt).

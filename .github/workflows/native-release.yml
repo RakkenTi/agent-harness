@@ -1,0 +1,231 @@
+name: Native packages
+
+"on":
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Choose the platforms to build and verify
+        type: choice
+        options: [all, windows, linux, fedora, macos]
+        default: all
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-packages
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+  PYTHONUTF8: '1'
+
+jobs:
+  check:
+    name: Check public source and versions
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.event.repository.visibility == 'public' &&
+      github.event.repository.private == false && github.event.repository.fork == false &&
+      github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      matrix: ${{ steps.source.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Validate desktop identity, manifests and platform selection
+        id: source
+        shell: python
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          import json, os, re, tomllib
+          from pathlib import Path
+          native = Path("src-tauri")
+          ui = json.loads(Path("package.json").read_bytes())
+          lock = json.loads(Path("package-lock.json").read_bytes())
+          app = json.loads((native / "tauri.conf.json").read_bytes())
+          cargo = tomllib.loads((native / "Cargo.toml").read_text("utf-8"))["package"]
+          packages = tomllib.loads((native / "Cargo.lock").read_text("utf-8"))["package"]
+          version = ui["version"]
+          if not re.fullmatch(r"(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", version) or max(map(int,version.split("."))) > 65535:
+              raise ValueError("Invalid desktop version")
+          if app["identifier"] != "dev.agentharness.universal":
+              raise ValueError("Unexpected desktop identity")
+          if any(m["version"] != version for m in (lock, lock["packages"][""], app, cargo)):
+              raise ValueError("Package version mismatch")
+          if [p["version"] for p in packages if p["name"] == cargo["name"] and "source" not in p] != [version]:
+              raise ValueError("Cargo lockfile mismatch")
+          if Path("vendor/webview2-bootstrapper.bin").exists():
+              raise ValueError("Unexpected external payload")
+          platforms = [
+              dict(target="windows", runner="windows-2025", suffix="x64-setup.exe"),
+              dict(target="linux", runner="ubuntu-24.04", suffix="amd64.deb"),
+              dict(target="macos", runner="macos-15", suffix="arm64.app.zip"),
+          ]
+          choice = os.environ["TARGET"]
+          if choice not in {"all", "fedora", *(p["target"] for p in platforms)}:
+              raise ValueError("Unknown platform")
+          selected = [p for p in platforms if choice in ("all", p["target"])]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print("version=" + version, file=out)
+              if selected:
+                  print("matrix=" + json.dumps({"include": selected}), file=out)
+      - name: Test package validation and archive checks
+        run: python -B scripts/release-test.py
+
+  native:
+    name: Verify ${{ matrix.target }}
+    needs: check
+    if: inputs.target != 'fedora'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.check.outputs.version }}
+      PACKAGE: Agent-Harness-${{ needs.check.outputs.version }}-${{ matrix.suffix }}
+      CARGO_BUILD_JOBS: ${{ matrix.target == 'macos' && '2' || '4' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Prepare Rust stable
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -Vv
+      - name: Install Ubuntu build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config curl wget file \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            dpkg-dev desktop-file-utils libsecret-tools bubblewrap
+      - name: Prepare the Windows installer toolchain
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis --version=3.11.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          cargo fetch --locked --manifest-path scripts/receipt-verifier/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Missing installer test dependencies' }
+      - name: Build and test the embedded interface
+        shell: bash
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm test -- --maxWorkers=2 --testTimeout=30000
+      - name: Check Windows host and isolated setup lifecycle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- portable:: extensions:: identity:: publication::paired publication::tests::reconcile_a_crash codex::inventory::tests::fixture_worker_checks projects::first_edit::automatic_edit_can_start scheduler::dependency_tests::retry_requires_the_same_restoration
+          if ($LASTEXITCODE -ne 0) { throw 'Host tests failed' }
+          pwsh -NoProfile -File scripts/windows-test.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Setup lifecycle tests failed' }
+      - name: Compile and package the Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/windows-build.ps1
+          ./scripts/windows-package.ps1 -Image 'src-tauri/target/release/agent-workspace.exe' -Version $env:VERSION -OutDir 'dist/windows'
+      - name: Test and compile the Unix application
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cargo test --locked --lib --manifest-path src-tauri/Cargo.toml
+          if [ "$RUNNER_OS" = Linux ]; then
+            cargo test --locked --lib --manifest-path src-tauri/Cargo.toml -- --ignored portable::checks::tests::local_checks_system_python
+          fi
+          export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"$'\x1f'"--remap-path-prefix=$GITHUB_WORKSPACE=/src"
+          cargo build --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+      - name: Verify native package, digest and size
+        shell: bash
+        run: |
+          python -B scripts/release-package.py "$TARGET" "$VERSION"
+          cd "dist/$TARGET"
+          test "$(wc -c < "$PACKAGE")" -le 67104768
+          test "$(wc -c < "$PACKAGE.sha256")" -le 4096
+      - name: Save only the package and its checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.target }}
+          path: |
+            dist/${{ matrix.target }}/${{ env.PACKAGE }}
+            dist/${{ matrix.target }}/${{ env.PACKAGE }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  fedora:
+    name: Verify Fedora 45 x86_64
+    needs: check
+    if: inputs.target == 'all' || inputs.target == 'fedora'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    container:
+      image: registry.fedoraproject.org/fedora@sha256:c89e8b4ac03fa5db8abc167f1e9cd62448916aaa9cff48fbe389db355bd1d17a
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      PACKAGE: Agent-Harness-${{ needs.check.outputs.version }}-fc45.x86_64.rpm
+    steps:
+      - name: Prepare the Fedora toolchain
+        run: |
+          dnf -y --setopt=install_weak_deps=False install git-core tar gzip xz python3 gcc gcc-c++ make \
+            pkgconf-pkg-config cargo rust openssl-devel gtk3-devel webkit2gtk4.1-devel \
+            libayatana-appindicator-gtk3-devel librsvg2-devel rpm-build cpio desktop-file-utils libsecret
+          test "$(rpm --eval '%{fedora}')" = '45'
+          test "$(uname -m)" = 'x86_64'
+          rustc -Vv
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build and test the Fedora application
+        shell: bash
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          cargo test --locked --lib --manifest-path src-tauri/Cargo.toml
+          export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"$'\x1f'"--remap-path-prefix=$GITHUB_WORKSPACE=/src"
+          cargo build --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml
+      - name: Verify RPM contents, dependencies, digest and size
+        shell: bash
+        run: |
+          python3 -B scripts/release-package.py fedora "$VERSION"
+          cd dist/fedora
+          rpm -qp --requires "$PACKAGE"
+          test "$(wc -c < "$PACKAGE")" -le 67104768
+          test "$(wc -c < "$PACKAGE.sha256")" -le 4096
+      - name: Save only the RPM and its checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-fedora
+          path: |
+            dist/fedora/${{ env.PACKAGE }}
+            dist/fedora/${{ env.PACKAGE }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

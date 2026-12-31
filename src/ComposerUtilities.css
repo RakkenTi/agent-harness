@@ -1,0 +1,35 @@
+.assistant-utility {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.assistant-utility :is(textarea, input[type='url'], input[type='text'], select) {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.assistant-utility textarea {
+  min-height: 7rem;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: var(--surface, #1a1c20);
+  padding: 10px;
+  border: 1px solid var(--line, #414650);
+  border-radius: 8px;
+}
+.assistant-utility small {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.utility-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.utility-switch button[aria-pressed='true'] {
+  background: var(--hover, #333741);
+  color: inherit;
+}

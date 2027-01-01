@@ -24,6 +24,7 @@ mod plan;
 pub mod policy;
 mod process;
 pub mod projects;
+mod roblox;
 mod provision;
 pub mod publication;
 mod scheduler;
@@ -180,6 +181,9 @@ impl Harness {
         Self::prior_receipt(&*self.db()?, &req.id, &fingerprint)
     }
     pub(crate) fn apply_checked(&self, req: Request, consent: bool) -> Result<Value> {
+        self.apply_local(req, consent, None)
+    }
+    fn apply_local(&self, req: Request, consent: bool, lookup: Option<&connector::lookup::Answer>) -> Result<Value> {
         ensure!(
             !self.0.stopping.load(Ordering::SeqCst),
             "Harness is stopping. Your draft has been kept."
@@ -189,7 +193,7 @@ impl Harness {
             if let Some(receipt) = Self::prior_receipt(&tx.0, &req.id, &fingerprint)? {
                 return Ok((receipt, false));
             }
-            let receipt = intent::handle(tx, &req, self.profile(), consent)?;
+            let receipt = intent::handle_local(tx, &req, self.profile(), consent, lookup)?;
             tx.0.execute(
                 "INSERT INTO requests VALUES(?,?,?,?)",
                 params![req.id, fingerprint, receipt, now()],
@@ -201,8 +205,11 @@ impl Harness {
                 self.reconcile_claimed(key, &req.id)?;
             }
             match &req.action {
-                Action::Configure { target, key, .. } if key == "denied" => {
-                    self.recheck_terminals((target != "global").then_some(req.project.as_str()))
+                Action::Configure { target, key, .. }
+                    if matches!(key.as_str(), "denied" | "plugins" | "pluginPackages") => {
+                    let scope = (target != "global").then_some(req.project.as_str());
+                    if key == "denied" { self.recheck_terminals(scope) }
+                    if let Some(project) = scope { roblox::disconnect(project) } else { roblox::shutdown() }
                 }
                 Action::Link { enabled: false, .. } => self.recheck_terminals(Some(&req.project)),
                 _ => {}

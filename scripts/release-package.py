@@ -24,6 +24,14 @@ EXE = "agent-harness-desktop"
 PACKAGE = "agent-harness-desktop"
 NOTICES = ("LICENSE", "THIRD-PARTY-NOTICES.txt")
 SUFFIX = {"fedora": "fc45.x86_64.rpm", "windows": "x64-setup.exe", "linux": "amd64.deb", "macos": "arm64.app.zip"}
+# These are compiled directly into the host, outside the two companion manifests.
+EDITOR_PROBES = ("src-tauri/src/plugins/editors/check.py", "src-tauri/src/plugins/editors/check.gd")
+WINDOWS_INPUTS = (
+    "src/pluginSetupCatalog.json", "src/roblox/team.json", "roblox-art/prepare.py",
+    "roblox-studio/AgentHarnessPlaytests.lua", "roblox-studio/editor/scope.luau",
+    "roblox-studio/editor/properties.luau", "roblox-studio/editor/explore.luau",
+    "roblox-studio/editor/changes.luau", "roblox-studio/editor/animation.luau",
+)
 DESKTOP = f"""[Desktop Entry]
 Type=Application
 Name={APP}
@@ -294,12 +302,42 @@ def mac(image, package, version, temp):
     run("codesign", "--verify", "--strict", restored)
 
 
+def embedded_inputs(data, target, root=ROOT):
+    """Return release log evidence only for exact, readable inputs found in the compiled host."""
+    require(target in SUFFIX, "Unknown target")
+    paths = EDITOR_PROBES + (WINDOWS_INPUTS if target == "windows" else ())
+    hashes = {}
+    for name in paths:
+        path = root / name
+        require(path.is_file() and path.resolve() == path and 0 < path.stat().st_size <= 1024 * 1024,
+                f"Missing, redirected or oversized input {name}")
+        source = path.read_bytes()
+        require(source.decode("utf-8").strip() and b"\0" not in source and source in data,
+                f"Missing or changed embedded input {name}")
+        if path.suffix == ".py":
+            compile(source, name, "exec")  # Syntax only. No editor imports or application launches.
+        elif path.suffix == ".json":
+            json.loads(source)
+        hashes[name] = hashlib.sha256(source).hexdigest()
+    return hashes
+
+
+def verify_interface(js, target):
+    require(any(b"Creative tools ready" in content and b"Repair creative tools" in content
+                for content in js), "Missing bundled tools or repair UI")
+    if target == "windows":
+        for operation in ("playtest.export", "saveBlenderPrep", "saveCreativeWiki", "saveCreativeCues",
+                          "rojo.inspect", "cloud.status"):
+            require(any(operation.encode() in content for content in js), f"Missing Studio UI for {operation}")
+
+
 def verify_plugins(image, target):
     """Require release images to carry the exact reviewed tool payloads."""
     base = ROOT / ".lab/release-kits"
     pins = json.loads((base / "pins.json").read_bytes())
     require(set(pins) == {"workspace", "tools"}, "Missing release kits")
     data = image.read_bytes()
+    embedded = embedded_inputs(data, target)
     for kind in ("Workspace", "Tools"):
         key = pins[kind.lower()]
         require(re.fullmatch(r"[a-f0-9]{64}", key) and key.encode() in data, "Missing manifest pin")
@@ -315,8 +353,11 @@ def verify_plugins(image, target):
         if kind == "Tools":
             expected = {"windows": {"agent-tools.exe"}, "macos": {"agent-tools"}}.get(target, set())
             require({n for n in files if n.startswith("agent-tools")} == expected, "Wrong helper platform")
-    js = [f.read_bytes() for f in (ROOT / "dist/assets").glob("*.js")]
-    require(any(b"Install creative tools" in content for content in js), "Missing plugin installation UI")
+    verify_interface([f.read_bytes() for f in (ROOT / "dist/assets").glob("*.js")], target)
+    print("Verified embedded inputs", json.dumps({
+        "target": target, "imageSha256": hashlib.sha256(data).hexdigest(),
+        "manifests": pins, "inputs": embedded,
+    }, sort_keys=True))
 
 
 def package_native(target, version):

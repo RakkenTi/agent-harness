@@ -40,6 +40,20 @@ pub(crate) use pricing::{Quote, quote};
 #[cfg(windows)]
 #[path = "direct_api/windows.rs"]
 mod platform;
+/// Separate namespace for per-project Roblox bindings. No provider account scope
+/// can be addressed through this entry point.
+#[cfg(windows)]
+pub(crate) fn project_vault(action: &str, scope: &str, mut input: Vec<u8>) -> Result<Vec<u8>> {
+    let valid = scope.strip_prefix("agent-harness/roblox/").is_some_and(|name| {
+        !name.is_empty() && name.len() <= 256 &&
+            name.bytes().all(|c| c.is_ascii_alphanumeric() || b"/_:-.".contains(&c))
+    });
+    if !valid || !matches!(action, "lookup" | "store" | "clear") || (action == "store") == input.is_empty() {
+        input.fill(0);
+        bail!("Invalid Open Cloud credential request.");
+    }
+    platform::vault(action, scope, input).map_err(|_| anyhow::anyhow!(VAULT))
+}
 #[cfg(not(windows))]
 #[path = "direct_api/linux.rs"]
 mod platform;

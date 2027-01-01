@@ -70,6 +70,11 @@ pub fn aggregate(tx: &Tx, r: &mut Value) -> Result<()> {
         _ => "Saving progress",
     };
     r["status"] = json!(state);
+    if state == "blocked" && let Some(failed) = failed {
+        r["blockedKind"] = failed["blockedKind"].clone();
+    } else if let Some(fields) = r.as_object_mut() {
+        fields.remove("blockedKind");
+    }
     r["reason"] = json!(reason);
     r["updated"] = json!(now());
     tx.put("runs", r)?;
@@ -558,14 +563,20 @@ pub(super) fn claim_scheduled(
         attempt["localDuringHold"] = json!(true);
         attempt["localHoldReset"] = task["localHoldReset"].take();
     }
-    if budget::local_collection(&task) {
+    if routing::local_step(&task, &run) {
         attempt["model"] = json!("local");
-        attempt["localCollection"] = json!(true);
+        attempt["localStep"] = json!(true);
+        if budget::local_collection(&task) {
+            attempt["localCollection"] = json!(true);
+        }
         for k in ["rate", "effort", "astra", "resolvedMode", "modeReason"] {
             attempt[k] = Value::Null;
         }
     }
     task["attempt"] = json!(token);
+    if let Some(fields) = task.as_object_mut() {
+        fields.remove("blockedKind");
+    }
     task["attempts"] = json!(n(&task, "attempts") + 1);
     task["started"] = json!(now());
     task["status"] = json!("working");

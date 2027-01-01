@@ -96,7 +96,7 @@ export function CompanionRecovery({
                     status.disabled ? 'Disabled' : 'Enabled',
                     'Workspace ' + status.workspace,
                     'Desktop tools ' + status.tools,
-                    'Python runtime ' + (status.runtime ? 'verified' : 'unavailable'),
+                    'Desktop runtime ' + (status.runtime ? 'verified' : 'unavailable'),
                   ].join(' · ')}
             </small>
             {failure && <small role="alert">{failure}</small>}
@@ -110,8 +110,8 @@ export function CompanionRecovery({
                 )}
                 {!status.runtime && (
                   <small>
-                    Desktop tools and paid audio need the exact Python installation verified for this build.
-                    Restoring tool folders won’t replace Python.
+                    Desktop tools and paid audio need the verified helper included with this app.
+                    Check the tool folders and repair any missing files.
                   </small>
                 )}
                 {removed && !unsafe && (
@@ -137,7 +137,7 @@ export function CompanionRecovery({
                       Disable both
                     </button>
                   )}
-                  {status.disabled && !removed && !unsafe && (
+                  {status.disabled && ready && (
                     <button type="button" disabled={!!busy} onClick={() => manage('enable')}>
                       Enable both
                     </button>

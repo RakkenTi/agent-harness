@@ -22,5 +22,13 @@
     "name": "Godot",
     "access": "Project tools and captures",
     "description": "Adds scene testing and captures in Godot projects. Required verification still applies."
+  },
+  {
+    "id": "roblox",
+    "api": 1,
+    "version": "1.0.0",
+    "name": "Roblox Studio",
+    "access": "Project files, selected Studio session and approved cloud operations",
+    "description": "Inspect the Explorer, review Luau edits, test multiplayer and sync with Rojo. Live connections require your approval."
   }
 ]

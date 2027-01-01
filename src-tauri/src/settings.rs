@@ -53,6 +53,9 @@ pub fn save(
             let wants = yes(value, "extension") || yes(value, "connector");
             ensure!(!wants || consent, "Review this adapter in the main window.");
             crate::plugins::configure(tx, &obj, value)?;
+            if !yes(value,"extension") || !yes(value,"connector") {
+                crate::connector::lookup::clear(tx,&mut obj)?;
+            }
             obj["extensionDigest"] = if wants {
                 crate::extensions::metadata()["digest"].clone()
             } else {
@@ -134,6 +137,7 @@ pub fn save(
                 .filter(|p| global || p["id"] == req.project)
             {
                 policy::invalidate(tx, s(&p, "id"), reason)?;
+                crate::connector::lookup::clear(tx,&mut p)?;
                 p["permission"] = json!(n(&p, "permission") + 1);
                 if !global {
                     obj = p;

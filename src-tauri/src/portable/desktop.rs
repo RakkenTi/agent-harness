@@ -963,9 +963,11 @@ fn open(app: &tauri::App) -> Result<Host> {
     );
     let root = app.path().app_local_data_dir()?.join("desktop");
     let desk = Desk::open(&root)?;
+    let profile = root.canonicalize()?;
+    companions::startup(&profile, &desk);
     Ok(Arc::new(Local {
         desk: Mutex::new(desk),
-        profile: root.canonicalize()?,
+        profile,
         active: Mutex::new(None),
         progress: Mutex::new(None),
         quitting: AtomicBool::new(false),
@@ -985,6 +987,7 @@ pub fn run() {
     window.maximized = true;
     let built = tauri::Builder::default()
         .manage(Mutex::new(CloseReview::default()))
+        .manage(companions::setup::Reviews::default())
         .setup(|app| {
             app.manage(open(app).unwrap_or_else(|_| startup_failure()));
             Ok(())
@@ -1016,6 +1019,7 @@ pub fn run() {
             local_model,
             hub,
             companions::manage_companions,
+            companions::setup::plugin_setup,
             companions::restore_companions,
             companions::desktop_tools,
             companions::open_workspace,

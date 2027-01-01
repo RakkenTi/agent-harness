@@ -1,0 +1,402 @@
+/* Keep the title and navigation fixed. Each settings page owns its scroll. */
+dialog.workspace-window {
+  width: min(48rem, 94vw);
+}
+dialog.wide.workspace-window,
+dialog.wide.settings-window,
+dialog.wide.roblox-window {
+  width: min(84rem, 94vw);
+  max-height: calc(100dvh - 32px);
+}
+dialog:is(.workspace-window, .settings-window, .roblox-window) {
+  --field-size: clamp(1.06rem, 0.88rem + 0.28vw, 1.14rem);
+  font-size: var(--field-size);
+}
+dialog:is(.workspace-window, .settings-window, .roblox-window) .dialog-inner {
+  max-height: calc(100dvh - 36px);
+}
+dialog:is(.workspace-window, .settings-window, .roblox-window) .dialog-inner > header {
+  padding: 14px 20px 14px 25px;
+  gap: 10px;
+}
+dialog:is(.workspace-window, .settings-window, .roblox-window) .dialog-inner > header h2 {
+  font:
+    620 1.42rem/1.3 'Segoe UI Variable Display',
+    'Segoe UI',
+    sans-serif;
+}
+:is(.settings-window, .workspace-window, .roblox-window) .dialog-content {
+  min-height: 0;
+  line-height: 1.55;
+}
+:is(.settings-window, .workspace-window, .roblox-window) .dialog-content :is(small, p) {
+  font-size: max(0.98rem, 0.92em);
+}
+:is(.settings-window, .workspace-window, .roblox-window)
+  .dialog-content
+  :is(button, select, label, summary) {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+:is(.settings-window, .workspace-window, .roblox-window) .dialog-content button:not(.icon) {
+  white-space: normal;
+  text-align: left;
+  min-height: 2.55rem;
+}
+:is(.settings-window, .workspace-window, .roblox-window)
+  .dialog-content
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  font-size: max(1rem, 1em);
+}
+:is(.settings-window, .workspace-window, .roblox-window)
+  .dialog-content
+  :is(details, fieldset, section) {
+  min-width: 0;
+}
+:is(.settings-window, .workspace-window, .roblox-window) .dialog-content summary {
+  font-weight: 570;
+  padding: 9px 2px;
+}
+.settings-window .dialog-content {
+  padding: 0;
+  overflow: hidden;
+}
+.pref-shell {
+  display: grid;
+  grid-template-columns: clamp(17rem, 23%, 20rem) minmax(0, 1fr);
+  height: min(50rem, calc(100dvh - 105px));
+  min-height: 0;
+}
+.pref-rail {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: color-mix(in srgb, var(--nav) 57%, var(--card));
+  border-right: 1px solid var(--line);
+  padding: 20px 14px 17px;
+  gap: 8px;
+}
+.pref-rail nav {
+  padding: 0 2px 8px;
+}
+.pref-rail nav h4 {
+  font-size: 0.92rem;
+  color: var(--muted);
+  font-weight: 580;
+  margin: 1.3rem 12px 0.43rem;
+}
+.pref-rail nav button,
+.pref-subnav button {
+  color: #d1d6de;
+  padding: 10px 12px;
+  max-width: 100%;
+}
+.pref-rail nav button {
+  width: 100%;
+  gap: 11px;
+  margin-bottom: 3px;
+}
+.pref-rail nav button svg {
+  width: 19px;
+  height: 19px;
+}
+.pref-shell nav button:not(:hover) {
+  background: transparent;
+}
+.pref-shell nav button[aria-current='page'] {
+  color: var(--sky);
+  background: color-mix(in srgb, var(--sky) 12%, var(--card));
+  font-weight: 600;
+}
+.pref-filter {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  position: relative;
+}
+.pref-filter input {
+  flex: 1;
+  padding: 9px 8px 9px 38px;
+  background: var(--bg);
+}
+.pref-filter svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+  color: var(--muted);
+}
+.pref-version {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: auto;
+  font-size: 0.95rem;
+  padding-inline: 10px;
+  color: var(--muted);
+}
+.pref-compact {
+  display: none;
+}
+.pref-body {
+  container-type: inline-size;
+  overflow: auto;
+  padding: clamp(18px, 2.5vw, 38px);
+  scrollbar-gutter: stable;
+}
+.pref-body:focus-visible {
+  outline-offset: -3px;
+}
+.pref-page[hidden],
+.pref-page [hidden] {
+  display: none !important;
+}
+.pref-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 17px;
+  margin-bottom: 19px;
+  flex-wrap: wrap;
+}
+.pref-heading h3 {
+  font:
+    620 1.68rem/1.25 'Segoe UI Variable Display',
+    'Segoe UI',
+    sans-serif;
+  margin: 0;
+}
+.pref-heading span {
+  max-width: 52%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.pref-page h4 {
+  font-size: 1.12rem;
+  margin: 1.5rem 0 0.65rem;
+}
+.pref-page details[data-page='true'] {
+  border-bottom: 0;
+  padding: 0;
+  margin: 0;
+}
+.pref-page details[data-page='true'] > summary {
+  display: none;
+}
+.pref-page details[data-page] > .stack {
+  padding: 0;
+  gap: 14px;
+}
+.pref-page .stack > label:not(:has(input[type='checkbox'], input[type='radio'])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 46%);
+  gap: 12px;
+  padding: 5px 0;
+  align-items: center;
+}
+.pref-page .stack > label :is(input:not([type='checkbox'], [type='radio']), select) {
+  width: 100%;
+}
+.pref-page :is(.columns, .row, .package-actions) {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pref-page .columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.pref-links,
+.pref-subnav,
+.pref-jump,
+.pref-end,
+.pref-status {
+  display: flex;
+  gap: 12px;
+}
+.pref-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.pref-links > *,
+.pref-jump > *,
+.pref-status > * {
+  min-width: 0;
+}
+.pref-page .pref-jump {
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px 17px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.pref-jump svg {
+  color: var(--sky);
+}
+.pref-jump small,
+.pref-status small {
+  display: block;
+  margin-top: 4px;
+}
+.pref-status,
+.pref-end {
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 14px 0;
+}
+.pref-status > div,
+.pref-end > span {
+  flex: 1 1 15rem;
+}
+.pref-status {
+  background: var(--bg);
+  padding: 16px 18px;
+  border-radius: 12px;
+}
+.pref-status > svg {
+  color: var(--sky);
+  flex: none;
+}
+.pref-end {
+  color: var(--muted);
+  font-size: 1rem;
+}
+.pref-end button {
+  color: var(--text);
+}
+.pref-page .pref-subnav {
+  margin: -3px 0 18px;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pref-subnav button {
+  padding: 8px 12px;
+}
+.pref-access > .pref-jump {
+  margin-bottom: 10px;
+}
+.pref-body .plugin {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.pref-body .plugin :is(small, p) {
+  color: #c1c8d4;
+}
+.pref-body .plugin strong {
+  font-weight: 600;
+}
+.pref-body .plugin [role='status'] {
+  color: var(--sky);
+}
+.tool-directory {
+  padding: 5px 3px 12px;
+}
+.tool-directory h3 {
+  font-size: 1.13rem;
+  margin: 18px 0 10px;
+}
+.tool-directory .menu-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 9px;
+}
+.tool-directory .menu-list button {
+  justify-content: space-between;
+  padding: 12px;
+}
+.tool-directory .menu-list button svg {
+  color: var(--muted);
+}
+.composer .popup {
+  max-height: min(58dvh, 38rem);
+  padding: 10px;
+  gap: 5px;
+  font-size: 1.055rem;
+  max-width: 100%;
+}
+.composer .popup button {
+  min-height: 38px;
+  white-space: normal;
+  text-align: left;
+}
+.composer .popup.form-pop {
+  width: min(36rem, 100%);
+  min-width: 0;
+  gap: 14px;
+  padding: 18px;
+}
+.composer .form-pop > label {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.composer .form-pop > label select {
+  max-width: 100%;
+}
+.composer .form-pop small {
+  font-size: 0.96rem;
+}
+@container (width < 39rem) {
+  .pref-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pref-page .stack > label:not(:has(input[type='checkbox'], input[type='radio'])) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .pref-page .stack > label select {
+    width: 100%;
+  }
+  .pref-subnav button {
+    padding-inline: 9px;
+  }
+  .pref-heading span {
+    max-width: 100%;
+  }
+}
+@media (max-width: 800px), (max-height: 540px) {
+  .pref-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: calc(100dvh - 86px);
+  }
+  .pref-rail {
+    border: none;
+    border-bottom: 1px solid var(--line);
+    padding: 9px 15px;
+  }
+  .pref-rail :is(.pref-version, nav, .pref-filter) {
+    display: none;
+  }
+  .pref-compact {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .pref-compact select {
+    flex: 1;
+    min-width: 0;
+  }
+  .pref-body {
+    padding: 16px;
+    scrollbar-gutter: auto;
+  }
+  dialog:is(.workspace-window, .settings-window, .roblox-window) {
+    max-width: calc(100vw - 14px);
+    width: calc(100vw - 14px);
+    max-height: calc(100dvh - 14px);
+  }
+  dialog:is(.workspace-window, .settings-window, .roblox-window) .dialog-inner {
+    max-height: calc(100dvh - 18px);
+  }
+  dialog:is(.workspace-window, .settings-window, .roblox-window) .dialog-inner > header {
+    padding: 9px 13px;
+    flex-wrap: wrap;
+  }
+  .pref-heading {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+  }
+}

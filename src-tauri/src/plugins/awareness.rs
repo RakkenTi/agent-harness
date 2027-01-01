@@ -13,6 +13,9 @@ enum Topic {
     All,
     Creative,
     Godot,
+    Roblox,
+    Rojo,
+    OpenCloud,
     Blender,
     Studio,
     Wiki,
@@ -28,7 +31,7 @@ enum Topic {
 
 use Topic::*;
 const CREATIVE: [Topic; 6] = [Godot, Blender, Studio, Wiki, Voice, Mesh];
-const MORE: [Topic; 6] = [Files, Inventory, Portable, Mcp, Adapter, Connector];
+const MORE: [Topic; 7] = [Roblox, Files, Inventory, Portable, Mcp, Adapter, Connector];
 
 fn alias(name: &str) -> Option<Topic> {
     Some(match name {
@@ -36,6 +39,14 @@ fn alias(name: &str) -> Option<Topic> {
         | "all plugins" | "available plugins" | "installed plugins" => All,
         "creative tools" | "creative plugins" | "bundled tools" => Creative,
         "godot" => Godot,
+        "roblox"
+        | "roblox studio"
+        | "roblox studio controls"
+        | "roblox studio bridge"
+        | "roblox and rojo"
+        | "roblox studio and rojo" => Roblox,
+        "rojo" | "rojo server" | "roblox rojo" => Rojo,
+        "roblox open cloud" | "roblox cloud" | "open cloud" => OpenCloud,
         "blender" => Blender,
         "studio" | "game studio" | "creative workspace" => Studio,
         "wiki" | "game wiki" => Wiki,
@@ -137,6 +148,13 @@ fn question(text: &str) -> Option<String> {
             | "what plugins are enabled and what is connected"
     ) {
         return Some("plugins".into());
+    }
+    for suffix in [" plugin status", " status", " capabilities"] {
+        if let Some(name) = text.strip_suffix(suffix)
+            && matches!(alias(name), Some(Roblox | Rojo | OpenCloud))
+        {
+            return Some(name.to_owned());
+        }
     }
     subject(&text).map(str::to_owned)
 }
@@ -389,6 +407,9 @@ fn adapter(
                 "{name} — disabled. Enable the adapter and connector, then approve a connection separately."
             );
         }
+        if !prompt && crate::connector::lookup::task_only(tx,project) {
+            return format!("{name} — enabled for explicit local task-list reads only. No automatic sync, worker access or task edits. Live reachability is unverified.");
+        }
         let status = if !yes(project, "connector") {
             "enabled, disconnected"
         } else if crate::connector::reader_scope(tx, project, task)
@@ -466,6 +487,105 @@ fn creative(
     }
 }
 
+// Live identity is a project-scoped snapshot supplied by the desktop. Never
+// launch Studio, inspect a tool path, open the vault or probe a Roblox API.
+fn roblox(
+    topic: Topic,
+    project: &Value,
+    policy: &Policy,
+    global: &Value,
+    prompt: bool,
+    studio_status: impl FnOnce(&Value) -> &'static str,
+) -> String {
+    use Operation::*;
+    let name = match topic {
+        Rojo => "Rojo",
+        OpenCloud => "Roblox Open Cloud",
+        _ => "Roblox Studio",
+    };
+    let allowed = |op| policy.require(op, true).is_ok();
+    let reason = if project["kind"] != "Roblox" || yes(project, "personal") {
+        "requires a recognized Roblox Studio or Rojo project"
+    } else if !super::enabled(project, "roblox") {
+        "disabled for this project"
+    } else if yes(global, "pluginSafeMode") {
+        "paused in safe mode"
+    } else if yes(global, "maintenancePending") {
+        "paused for desktop maintenance"
+    } else if !policy.trusted || !allowed(Read) {
+        "project trust and read permission required"
+    } else {
+        ""
+    };
+    if !reason.is_empty() {
+        return format!("{name} — {reason}. No live access assumed.");
+    }
+    if topic == OpenCloud {
+        if !allowed(ConnectorRead) {
+            return "Roblox Open Cloud — blocked by project permissions.".into();
+        }
+        let restricted = |op| policy.decide(op, true) == crate::policy::Decision::Deny;
+        let changes = if !allowed(ConnectorWrite) || restricted(Irreversible) {
+            "Changes are blocked."
+        } else if restricted(Publish) {
+            "Publishing is blocked."
+        } else {
+            "Saving and publishing require separate approvals."
+        };
+        let extra = if prompt {
+            ""
+        } else if !allowed(ConnectorWrite) || restricted(Irreversible) {
+            " Review metadata and synthetic development fixtures."
+        } else if restricted(Announce) {
+            " Review metadata, private test fixtures and PNG uploads. Messaging is blocked."
+        } else {
+            " Check metadata. Private development adds test fixtures, PNG uploads and announcements."
+        };
+        return format!(
+            "Roblox Open Cloud — optional, account and destination unverified.{extra} You approve each action in the desktop. {changes} Workers cannot invoke cloud actions."
+        );
+    }
+    if topic == Rojo {
+        let files = if allowed(IsolatedEdit) && allowed(Integrate) {
+            "You review edits and checkpoints."
+        } else {
+            "Applying edits is blocked."
+        };
+        let sync = if !allowed(Terminal) || !allowed(GameTest) {
+            "Build and sync are blocked."
+        } else if !allowed(Editor) || !allowed(ConnectorWrite) {
+            "You can approve a build. Serving and sync are blocked."
+        } else {
+            "Choose your executable and approve each build, local server or sync."
+        };
+        return format!(
+            "Rojo — controls enabled, tool and server unverified. I can review mappings and draft Luau. {files} {sync} Workers cannot start a connection."
+        );
+    }
+    let state = if !allowed(Editor) || !allowed(ConnectorRead) {
+        "live access blocked by project permissions"
+    } else {
+        match studio_status(project) {
+            "connected" => "selected session connected",
+            "disconnected" => "disconnected",
+            _ => "connection unverified",
+        }
+    };
+    if prompt {
+        return format!(
+            "Roblox Studio — {state}. Assist with Luau and test plans. Studio, Rojo and Open Cloud actions are user-controlled. No worker authority to connect, publish or spend."
+        );
+    }
+    let play = if allowed(GameTest) {
+        "You approve playtests."
+    } else {
+        "Playtests are restricted."
+    };
+    format!(
+        "Roblox Studio — controls enabled, {state}. I can draft Luau and review shared results. Use the desktop for Explorer inspection, Rojo sync and Open Cloud approvals. {play} Workers cannot connect, publish or spend for you."
+    )
+}
+
 struct View<'a, 'db> {
     tx: &'a Tx<'db>,
     project: &'a Value,
@@ -513,6 +633,10 @@ impl<'a, 'db> View<'a, 'db> {
     fn detail(&self, topic: Topic, prompt: bool) -> String {
         let package_state = |id| package(&self.global, self.project, self.pin.as_ref(), id);
         match topic {
+            Roblox | Rojo | OpenCloud => roblox(
+                topic, self.project, self.policy, &self.global, prompt,
+                crate::roblox::studio_status,
+            ),
             Files => format!(
                 "Output checklist — {}. Verification lists requested outputs from worker assignments.",
                 switch(super::enabled(self.project, "files"))
@@ -626,6 +750,8 @@ fn requested(text: &str) -> Option<Topic> {
         && !short.contains("game wiki")
         && !short.contains("meshy")
         && !short.contains("elevenlabs")
+        && !short.contains("roblox")
+        && !short.contains("rojo")
     {
         return None;
     }
@@ -638,6 +764,16 @@ fn requested(text: &str) -> Option<Topic> {
             .join(" ")
     );
     [
+        (" roblox open cloud ", OpenCloud),
+        (" roblox cloud ", OpenCloud),
+        (" open cloud plugin ", OpenCloud),
+        (" roblox studio ", Roblox),
+        (" roblox plugin ", Roblox),
+        (" rojo plugin ", Rojo),
+        (" use rojo ", Rojo),
+        (" with rojo ", Rojo),
+        (" rojo server ", Rojo),
+        (" rojo sync ", Rojo),
         (" godot plugin ", Godot),
         (" blender plugin ", Blender),
         (" output checklist plugin ", Files),
@@ -696,6 +832,13 @@ mod tests {
     fn recognizes_status_instead_of_actions() {
         for (query, expected) in [
             ("What can you do with the Godot plugin?", Godot),
+            ("What can you do with the Roblox Studio plugin?", Roblox),
+            ("What can the Roblox plugin do?", Roblox),
+            ("What is the status of my Roblox Studio bridge?", Roblox),
+            ("Is the Rojo server connected?", Rojo),
+            ("Rojo plugin status", Rojo),
+            ("Is Roblox Open Cloud enabled?", OpenCloud),
+            ("What does the Game Studio plugin do?", Studio),
             ("What can the Blender plug-in do?", Blender),
             ("Is the ElevenLabs plugin connected?", Voice),
             ("What plugins are enabled?", All),
@@ -716,6 +859,8 @@ mod tests {
             "What can you do with Godot and then fix the test?",
             "Is Blender installed?\nNow delete the scene",
             "Can you use Blender to render a cube?",
+            "Can you use Rojo to build the place?",
+            "What can you do with Roblox and then publish this place?",
         ] {
             assert_eq!(question(query).as_deref().and_then(alias), None);
         }
@@ -723,6 +868,102 @@ mod tests {
         assert_eq!(requested("Update the Godot project"), None);
         assert_eq!(requested("Use the Godot plugin to test input"), Some(Godot));
         assert_eq!(requested("Prepare a Game Wiki review"), Some(Wiki));
+        assert_eq!(requested("Fix the score in my Roblox game"), None);
+        assert_eq!(requested("Review source/rojo/init.luau"), None);
+        assert_eq!(
+            requested("Use the Roblox Studio plugin to inspect the tree"),
+            Some(Roblox)
+        );
+        assert_eq!(requested("Use Rojo for a build"), Some(Rojo));
+        assert_eq!(
+            requested("Plan a Roblox Open Cloud release"),
+            Some(OpenCloud)
+        );
+    }
+
+    #[test]
+    fn roblox_status_uses_only_an_enabled_trusted_projects_recent_session() {
+        let project = json!({"kind":"Roblox","id":"never-share","name":"Sample Place","plugins":{"roblox":true}});
+        let trusted = Policy {
+            trusted: true,
+            ..Default::default()
+        };
+        let no_probe =
+            |_: &Value| -> &'static str { panic!("Studio session should not be queried") };
+        for (mut p, policy, global, reason) in [
+            (project.clone(), Policy::default(), json!({}), "trust"),
+            (
+                project.clone(),
+                trusted.clone(),
+                json!({"pluginSafeMode":true}),
+                "safe mode",
+            ),
+            (
+                project.clone(),
+                trusted.clone(),
+                json!({"maintenancePending":true}),
+                "maintenance",
+            ),
+            (
+                json!({"kind":"Roblox","plugins":{"roblox":false}}),
+                trusted.clone(),
+                json!({}),
+                "disabled",
+            ),
+            (
+                json!({"kind":"Roblox","personal":true}),
+                trusted.clone(),
+                json!({}),
+                "requires",
+            ),
+            (
+                json!({"kind":"Godot"}),
+                trusted.clone(),
+                json!({}),
+                "requires",
+            ),
+        ] {
+            p["placeId"] = json!("99887766");
+            let reply = roblox(Roblox, &p, &policy, &global, false, no_probe);
+            assert!(reply.contains(reason) && !reply.contains("99887766"));
+        }
+        for op in [Operation::Read, Operation::Editor, Operation::ConnectorRead] {
+            let policy = Policy {
+                trusted: true,
+                denied: vec![op],
+            };
+            let reply = roblox(Roblox, &project, &policy, &Value::Null, false, no_probe);
+            assert!(!reply.contains("session connected"));
+        }
+        for (state, expected) in [
+            ("connected", "selected session connected"),
+            ("disconnected", "disconnected"),
+            ("unverified", "connection unverified"),
+            ("unexpected", "connection unverified"),
+        ] {
+            let reply = roblox(Roblox, &project, &trusted, &Value::Null, true, |_| state);
+            assert!(
+                reply.contains(expected) && reply.contains("user-controlled") && reply.len() < 275
+            );
+            assert!(!reply.contains("never-share") && !reply.contains("Sample Place"));
+        }
+        let policy = Policy {
+            trusted: true,
+            denied: vec![
+                Operation::Terminal,
+                Operation::Integrate,
+                Operation::Publish,
+                Operation::Announce,
+            ],
+        };
+        let rojo = roblox(Rojo, &project, &policy, &Value::Null, false, no_probe);
+        assert!(
+            rojo.contains("Build and sync are blocked")
+                && rojo.contains("Applying edits is blocked")
+        );
+        let cloud = roblox(OpenCloud, &project, &policy, &Value::Null, false, no_probe);
+        assert!(cloud.contains("Publishing is blocked") && cloud.contains("Messaging is blocked"));
+        assert!(!cloud.contains("never-share") && !cloud.contains("Sample Place"));
     }
 
     #[test]

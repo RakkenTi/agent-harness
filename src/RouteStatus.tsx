@@ -2,21 +2,22 @@ import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useId, useState } from 'react'
 import type { Options, Run } from './model'
 
-type Decision = { count: number; editing: boolean; reason: string }
+type Decision = { count: number; editing: boolean; reason: string; local?: 'connector' }
 
 export function useRoutePreview(text: string, options: Options, limit: number) {
-  const { mode, count, access, strategy, strategySlots } = options
+  const { mode, count, access, strategy, strategySlots, robloxTeam } = options
   const [last, record] = useState<(Decision & { key: string })>()
-  const key = text && !text.startsWith('/') ? [mode, count, access, strategy, strategySlots, limit, text].join('|') : ''
+  const key = text && !text.startsWith('/') ? [mode, count, access, strategy, strategySlots, robloxTeam, limit, text].join('|') : ''
   useEffect(() => {
     if (!key) return
     let current = true
     const timer = setTimeout(async () => {
       try {
         const route = await invoke<Decision>('preview_route', {
-          text, options: { mode, count, access, strategy, strategySlots }, limit,
+          text, options: { mode, count, access, strategy, strategySlots,
+            ...(robloxTeam ? { robloxTeam, route: 'queue' } : {}) }, limit,
         })
-        if (current && route?.count) record({ ...route, key })
+        if (current && (route?.count || route?.local === 'connector')) record({ ...route, key })
       } catch {
         // Dispatch checks the real request. Never infer a route when preview is unavailable.
         if (current) record(undefined)
@@ -26,7 +27,7 @@ export function useRoutePreview(text: string, options: Options, limit: number) {
       current = false
       clearTimeout(timer)
     }
-  }, [key, text, mode, count, access, strategy, strategySlots, limit])
+  }, [key, text, mode, count, access, strategy, strategySlots, robloxTeam, limit])
   return key && last?.key === key ? last : undefined
 }
 
@@ -46,7 +47,8 @@ export function RouteStatus({ preview, run, root, project, open, directing }: {
   const route = preview ?? active
   const name = project || root?.split(/[\\/]/).filter(Boolean).pop()
   if (!name && !route && !directing) return <span className="grow" />
-  const label = route && ((route.count > 1 ? 'Swarm ×' + route.count : 'Solo') +
+  const label = preview?.local === 'connector' ? 'Connector lookup · No model' :
+    route && ((route.count > 1 ? 'Swarm ×' + route.count : 'Solo') +
     (route.editing ? ' · Isolated changes' : ' · Read only'))
   const detail = directing ? 'Message to the selected worker' : label
   return (

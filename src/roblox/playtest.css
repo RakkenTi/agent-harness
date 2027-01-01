@@ -1,0 +1,119 @@
+.rb-playtests {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rb-playtests :is(.pt-planning, .pt-inspection, .pt-tracked, .pt-observation) {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rb-playtests :is(.pt-planning, .pt-tracked) {
+  padding: 12px;
+  margin: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.rb-playtests legend {
+  padding-inline: 5px;
+  font-weight: 600;
+}
+.rb-playtests .pt-checks,
+.rb-playtests .pt-media {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 7px;
+}
+.rb-playtests label.pt-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+}
+.rb-playtests label.pt-toggle input[type='checkbox'] {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+.rb-playtests label:not(.pt-toggle) {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.rb-playtests :is(select, textarea, input:not([type='checkbox'])) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.rb-playtests textarea {
+  resize: vertical;
+}
+.rb-playtests details > summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+.rb-playtests .pt-observation {
+  border-top: 1px solid var(--line);
+  padding: 8px;
+  gap: 4px;
+}
+.rb-playtests .pt-observation small {
+  color: var(--muted);
+}
+.rb-playtests .pt-fail > summary {
+  color: var(--error);
+}
+.rb-playtests .pt-pass > summary {
+  color: var(--sky);
+}
+.rb-playtests .pt-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rb-playtests .pt-result {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.rb-playtests :is(video, img) {
+  display: block;
+  max-height: 340px;
+  width: 100%;
+  object-fit: contain;
+}
+.rb-playtests figure {
+  margin: 8px 0;
+}
+.rb-playtests figcaption {
+  color: var(--muted);
+  font-size: 0.9em;
+  margin-top: 6px;
+}
+.rb-playtests .pt-table {
+  overflow: auto;
+  max-width: 100%;
+}
+.rb-playtests table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rb-playtests th,
+.rb-playtests td {
+  padding: 7px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.rb-playtests th:first-child {
+  text-align: left;
+}
+@container (width < 370px) {
+  .rb-playtests .pt-planning {
+    padding: 8px;
+  }
+  .rb-playtests .pt-checks {
+    grid-template-columns: 1fr;
+  }
+}

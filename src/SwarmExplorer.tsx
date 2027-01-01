@@ -1,6 +1,7 @@
 import { TeamMessage } from './TeamMessage'
 import { EditRoutes } from './EditRoutes'
 import { attemptCost, creditLabel, swarmAccounting, SwarmUsage } from './SwarmCosts'
+import { workSummary } from './usage'
 import { AssetReview } from './AssetReview'
 import { useState, useEffect, useMemo, type CSSProperties } from 'react'
 import './inspection.css'
@@ -607,8 +608,8 @@ export function Explorer({ ctx, run, diagnostics, autoPlay, pin, initial, initia
               <div className="sw-roster">
                 <button className="sw-item" onClick={() => select('')}>
                   <i className={'sw-dot ' + tone(view.run.status)} />
-                  <span>Orchestrator</span>
-                  <small>{phase(view.run.status)}</small>
+                  <span>Local scheduler</span>
+                  <small>No model</small>
                 </button>
                 {tasks.map(row)}
               </div>
@@ -720,6 +721,10 @@ export function Explorer({ ctx, run, diagnostics, autoPlay, pin, initial, initia
                 <small>
                   {project?.name} · {formatTime(run.at)}
                 </small>
+                {!step && <p>
+                  {accounting.attempts.length > 0 && <><strong>{workSummary(accounting.attempts)}</strong><br /></>}
+                  The local scheduler tracks progress without calling a model.
+                </p>}
                 {!step && <Description text={run.objective} label="request" />}
                 {step && <p>Recorded states only. Exit replay for current details.</p>}
                 {!step && (

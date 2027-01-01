@@ -40,6 +40,47 @@ const lanes = {
 }
 type Lane = keyof typeof lanes
 const rank = (v: Card) => (v.priority === 'High' ? 0 : v.priority === 'Low' ? 2 : 1)
+function TaskAccess({ ctx }: {ctx: Context}) {
+  const project = ctx.project
+  const [busy, setBusy] = useState(false)
+  const [error, report] = useState('')
+  const locked = useRef(false)
+  const granted = !!project.connectorTaskAccess
+  const eligible = project.trusted && !project.personal && enabled(project,'connector')
+  if (!granted && (!eligible || project.connector)) return null
+  async function change() {
+    if (locked.current) return
+    locked.current = true
+    report('')
+    setBusy(true)
+    try {
+      const result = await invoke<{enabled:boolean}>('plugin_setup',{
+        project:project.id,permission:project.permission,input:{op:'taskAccess',enabled:!granted},
+      })
+      if (result?.enabled !== !granted) throw Error()
+      window.dispatchEvent(new Event('refresh'))
+    } catch {
+      report('Permission change was not confirmed. Check project access before trying again.')
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+  return <section aria-label="Task list access">
+    <h3>Task list in chat</h3>
+    <p>
+      {granted && !eligible ? 'Task access is paused. You can still revoke it.' :
+        granted ? 'Task list access is on for this project. The desktop checks it only when you ask, without sending a model request.' :
+        'Allow a live read of the task list only when you ask in this project. The desktop checks the connector without sending a model request.'}
+    </p>
+    <p>No background sync, writing or delivery permission is added.</p>
+    {project.connector && <p>The full connection is active. Revoke it separately to stop its access.</p>}
+    <button type="button" disabled={busy} onClick={()=>void change()}>
+      {granted ? 'Revoke task list access' : 'Review read-only task access'}
+    </button>
+    {error && <p role="alert">{error}</p>}
+  </section>
+}
 export function Connector({ ctx }: { ctx: Context }) {
   const p = ctx.project,
     pid = p.id
@@ -166,9 +207,11 @@ export function Connector({ ctx }: { ctx: Context }) {
     location,
     kind,
   }
+  const taskAccess = <TaskAccess key={JSON.stringify([pid,p.permission,p.connectorTaskAccess])} ctx={ctx}/>
   if (p.connector && !enabled(p, 'connector'))
     return (
       <>
+        {taskAccess}
         <p>Connector is paused. Restore the linked project and refresh its files or disconnect.</p>
         <button
           disabled={busy}
@@ -182,14 +225,21 @@ export function Connector({ ctx }: { ctx: Context }) {
   if (!p.trusted)
     return (
       <>
+        {taskAccess}
         <p>Open a trusted Extension project to connect the optional Connector bridge.</p>
         <button onClick={() => ctx.panel('projects')}>Projects and trust</button>
       </>
     )
+  if (!enabled(p,'connector')) return <>
+    {taskAccess}
+    <p>Enable the connector on the matching project to review its connection settings.</p>
+    <button type="button" onClick={() => ctx.panel('plugins')}>Plugin settings</button>
+  </>
   return (
     <>
-      <details open={!p.connector}>
-        <summary>Connection · {p.connector ? p.provider?.connector?.name : 'Off'}</summary>
+      {taskAccess}
+      <details>
+        <summary>Full connection · {p.connector ? p.provider?.connector?.name : 'Off'}</summary>
         <p>
           Connect this project to {p.provider?.connector?.origin} using the reviewed sibling bridge and Windows
           credentials. Drafts and notebooks stay in Connector.

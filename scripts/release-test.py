@@ -24,6 +24,45 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack.manifests(invalid)
 
+    def test_editor_probe_and_studio_inputs_match_the_target(self):
+        # Exercise the actual checkout without running Blender, Godot or Studio.
+        paths = pack.EDITOR_PROBES + pack.WINDOWS_INPUTS
+        sources = {name: (pack.ROOT / name).read_bytes() for name in paths}
+        hashes = {name: pack.digest(pack.ROOT / name) for name in paths}
+        for target in pack.SUFFIX:
+            expected = paths if target == "windows" else pack.EDITOR_PROBES
+            image = b"\0".join(sources[name] for name in expected)
+            self.assertEqual(pack.embedded_inputs(image, target), {name: hashes[name] for name in expected})
+            for name in expected:
+                with self.subTest(target=target, missing=name):
+                    with self.assertRaisesRegex(ValueError, "Missing or changed embedded input"):
+                        pack.embedded_inputs(image.replace(sources[name], b"obsolete"), target)
+
+    def test_studio_controls_are_required_only_in_windows_ui(self):
+        creative = b"Creative tools ready | Repair creative tools"
+        studio = [b"playtest.export", b"saveBlenderPrep", b"saveCreativeWiki", b"saveCreativeCues",
+                  b"rojo.inspect", b"cloud.status"]
+        for target in pack.SUFFIX:
+            with self.assertRaisesRegex(ValueError, "Missing bundled tools"):
+                pack.verify_interface(studio, target)
+            if target != "windows":
+                pack.verify_interface([creative], target)
+        pack.verify_interface([creative, *studio], "windows")
+        for missing in studio:
+            with self.assertRaisesRegex(ValueError, "Missing Studio UI"):
+                pack.verify_interface([creative] + [op for op in studio if op != missing], "windows")
+
+    def test_invalid_probe_source_is_rejected_even_if_embedded(self):
+        root = self.output.resolve()
+        for path in pack.EDITOR_PROBES:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_bytes(b"# synthetic\n")
+        probe = root / pack.EDITOR_PROBES[0]
+        for invalid in (b"", b" ", b"\x00", b"x" * (1024 * 1024 + 1), b"if :"):
+            probe.write_bytes(invalid)
+            with self.assertRaises((ValueError, SyntaxError)):
+                pack.embedded_inputs(invalid + b"# synthetic\n", "linux", root)
+
     def test_standalone_install_identity_and_license_inputs(self):
         self.assertEqual((pack.ID, pack.APP), ("dev.agentharness.universal", "Agent Harness Desktop"))
         self.assertEqual(pack.PACKAGE, "agent-harness-desktop")

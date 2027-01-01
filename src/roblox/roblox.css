@@ -1,0 +1,425 @@
+.roblox-window .dialog-content {
+  padding: 0;
+  overflow: hidden;
+}
+.roblox-workspace {
+  container: studio / inline-size;
+  height: min(57rem, calc(100dvh - 110px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rb-header {
+  background: var(--nav);
+  border-bottom: 1px solid var(--line);
+  padding: 0.85rem 1.6rem 0;
+}
+.rb-header nav,
+.rb-session,
+.rb-actions,
+.rb-title,
+.rb-crumbs,
+.rb-window,
+.rb-search,
+.rb-locked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.rb-session {
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+}
+.rb-session strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 64%;
+}
+.rb-session > span {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.rb-session > span[data-live='true'] {
+  background: #8cd7af;
+}
+.rb-session > button {
+  margin-left: auto;
+}
+.rb-header nav {
+  gap: clamp(0.25rem, 0.6vw, 0.75rem);
+}
+.rb-header nav button,
+.rb-crumbs button,
+.rb-nodes li button {
+  background: none;
+  border: 0;
+  color: var(--muted);
+}
+.rb-header nav button {
+  border-bottom: 3px solid transparent;
+  padding: 0.7rem 0.65rem;
+  border-radius: 0.42rem 0.42rem 0 0;
+}
+.rb-header nav button[aria-current],
+.rb-actions button[aria-pressed='true'],
+.rb-nodes li button[aria-current] {
+  background: color-mix(in srgb, var(--sky) 13%, transparent);
+  color: var(--sky);
+}
+.rb-header nav button[aria-current] {
+  border-bottom-color: var(--sky);
+}
+.rb-header button:hover:not(:disabled),
+.rb-nodes li button:hover:not(:disabled),
+.rb-crumbs button:hover:not(:disabled) {
+  background: var(--line);
+  color: inherit;
+}
+.roblox-workspace
+  :is(
+    button,
+    input,
+    select,
+    textarea,
+    fieldset,
+    header,
+    section,
+    div,
+    details,
+    pre,
+    form,
+    figure,
+    nav
+  ) {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.roblox-workspace button {
+  display: inline-flex;
+  gap: 0.55rem;
+  align-items: center;
+  justify-content: center;
+}
+.roblox-workspace button svg,
+.rb-window > svg {
+  flex-shrink: 0;
+}
+.roblox-workspace h3,
+.rb-locked h3 {
+  font-size: 1.56rem;
+  line-height: 1.25;
+  margin: 0;
+  letter-spacing: -0.018em;
+}
+.roblox-workspace h4 {
+  font-size: 1.16rem;
+  line-height: 1.35;
+  margin: 0;
+}
+.roblox-workspace p {
+  margin: 0.3em 0;
+}
+.roblox-workspace :is(.rb-note, small, .rb-capture figcaption) {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.roblox-workspace label:has(input:not([type='checkbox']), textarea, select) {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 520;
+  min-width: 0;
+}
+.roblox-workspace label :is(select, input:not([type='checkbox']), textarea) {
+  width: 100%;
+  font-weight: 400;
+}
+.roblox-workspace input:not([type='checkbox']),
+.roblox-workspace select {
+  min-height: 2.7rem;
+}
+.rb-header label.rb-picker:has(select) {
+  display: none;
+}
+.roblox-workspace label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.roblox-workspace small {
+  font-weight: 400;
+}
+.roblox-workspace fieldset,
+.rb-setup,
+.rb-review,
+.rb-window {
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  padding: 1.15rem;
+  margin: 0;
+}
+.roblox-workspace fieldset > :is(div, p, small) + :is(div, p, small) {
+  margin-top: 0.65rem;
+}
+.roblox-workspace fieldset > legend {
+  font-weight: 600;
+  padding: 0 0.5rem;
+}
+.roblox-workspace fieldset:disabled {
+  opacity: 0.72;
+}
+.rb-body {
+  padding: clamp(1.2rem, 2.4vw, 2.2rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.rb-body:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: -3px;
+}
+.rb-body > [hidden] {
+  display: none !important;
+}
+.rb-body > div:not([hidden]),
+.rb-section,
+.rb-setup,
+.rb-review,
+.rb-code-area {
+  display: grid;
+  gap: 1.1rem;
+  align-content: start;
+}
+.rb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 1rem;
+}
+.rb-setup,
+.rb-window {
+  background: color-mix(in srgb, var(--nav) 60%, var(--card));
+}
+.rb-window {
+  gap: 1rem;
+}
+.rb-window > :is(div, span) {
+  flex: 1 1 17rem;
+}
+.rb-window > svg,
+.rb-shortcuts svg {
+  color: var(--sky);
+}
+.rb-window small,
+.rb-device-set small,
+.rb-nodes small {
+  display: block;
+}
+.rb-title {
+  justify-content: space-between;
+  gap: 1rem;
+}
+.rb-title > div:first-child {
+  flex: 1 1 22rem;
+}
+.rb-setup ol {
+  margin: 0;
+  padding-left: 1.5rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.rb-shortcuts button {
+  padding: 1.1rem;
+  justify-content: flex-start;
+}
+.rb-error {
+  background: #482e2b;
+  color: #ffcdc1;
+  border-left: 0.25rem solid #f29b8f;
+  padding: 0.8rem 1rem;
+}
+.rb-browser {
+  display: grid;
+  grid-template-columns: minmax(20rem, 37%) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.rb-review {
+  border-color: var(--sky);
+}
+.rb-nodes {
+  gap: 0.65rem;
+}
+.rb-nodes ul {
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+.rb-nodes li {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  gap: 0.25rem;
+}
+.rb-nodes li button:first-child {
+  flex: 1;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 0.7rem;
+}
+.rb-nodes li button:first-child:not([aria-current]) span {
+  color: #e5e9ef;
+}
+.rb-nodes li button svg {
+  width: 1.18rem;
+}
+.rb-nodes li button:last-child:not(:first-child) {
+  gap: 0.15rem;
+}
+.rb-nodes li small {
+  font-size: 0.93rem;
+}
+.rb-crumbs {
+  gap: 0.05rem;
+}
+.rb-crumbs button {
+  padding: 0.1rem 0.35rem;
+  gap: 0.15rem;
+}
+.rb-crumbs button:last-child {
+  color: var(--sky);
+}
+.rb-search {
+  flex-wrap: nowrap;
+}
+.rb-search input {
+  flex: 1;
+}
+.rb-code,
+.rb-script {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  color: #e6ecf5;
+  background: var(--nav);
+  border-radius: 0.75rem;
+  margin: 0;
+  padding: 0.9rem;
+  font:
+    1rem/1.6 Consolas,
+    monospace;
+  tab-size: 4;
+  width: 100%;
+  max-height: 24rem;
+}
+.roblox-workspace textarea.rb-script {
+  max-height: min(22rem, 36vh);
+}
+.rb-line {
+  max-width: 6em;
+}
+.roblox-workspace fieldset.rb-fieldless {
+  padding: 0;
+  border: 0;
+}
+.rb-props {
+  display: grid;
+  gap: 0.7rem;
+}
+.rb-property {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: start;
+}
+.rb-property button {
+  margin-top: 1.92rem;
+}
+.rb-device-set {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  text-align: center;
+}
+.rb-device-set svg {
+  width: 100%;
+  height: 9rem;
+}
+.rb-capture {
+  margin: 0;
+}
+.rb-capture :is(img, video) {
+  width: 100%;
+  max-height: 35rem;
+  object-fit: contain;
+  background: var(--nav);
+  border-radius: 0.6rem;
+}
+.rb-locked {
+  padding: 2rem;
+}
+.rb-locked p {
+  flex-basis: 100%;
+}
+@container studio (max-width: 72rem) {
+  .rb-header nav {
+    display: none;
+  }
+  .rb-header label.rb-picker:has(select) {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+  .rb-header {
+    padding: 0.75rem 1rem;
+  }
+  .rb-header .rb-picker select {
+    flex: 1;
+  }
+}
+@container studio (max-width: 52rem) {
+  .rb-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rb-nodes ul {
+    max-height: 18rem;
+    overflow: auto;
+  }
+  .rb-session strong {
+    max-width: 47%;
+  }
+  .rb-body {
+    padding: 1rem;
+    scrollbar-gutter: auto;
+  }
+}
+@container studio (max-width: 32rem) {
+  .rb-property {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rb-property button {
+    margin: 0;
+    justify-self: end;
+  }
+  .rb-session {
+    gap: 0.38rem;
+  }
+  .rb-session strong {
+    flex: 1;
+  }
+  .rb-header label.rb-picker:has(select) {
+    font-size: 0.92rem;
+  }
+  .rb-window,
+  .rb-setup,
+  .rb-review,
+  .roblox-workspace fieldset {
+    padding: 0.8rem;
+  }
+}

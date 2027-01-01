@@ -1,7 +1,8 @@
-//! Only this window's local Settings controls may install or launch a plugin.
+//! Startup prepares local files. Only this window's controls can launch tools.
 //! Inputs select known operations and routes, never paths or command arguments.
 mod kits;
 pub(super) mod questions;
+pub(super) mod setup;
 #[cfg(test)]
 mod tests;
 
@@ -9,6 +10,8 @@ use super::{Host, Reply, consent};
 use crate::portable::Desk;
 use anyhow::{Result, ensure};
 use kits::{Kit, Profile, Status, states};
+use rusqlite::OptionalExtension;
+use semver::Version;
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -22,8 +25,7 @@ include!(concat!(env!("OUT_DIR"), "/companion_data.rs"));
 
 const UNAVAILABLE: &str = "This desktop build does not contain both verified plugin packages.";
 const CHANGED: &str = "Could not verify both plugin folders. Preserve any changed files and check your profile permissions before trying again.";
-const BLOCKED: &str =
-    "Install and enable both verified packages in Settings → Plugins before opening a tool.";
+const BLOCKED: &str = "Check Creative tools in Settings → Plugins. Repair missing files or enable the tools before opening them.";
 static CHANGE: Mutex<()> = Mutex::new(());
 
 fn bundled() -> Reply<[Kit<'static>; 2]> {
@@ -84,6 +86,53 @@ fn preference(desk: &Desk, value: Option<bool>) -> Result<bool> {
     )?;
     ensure!(matches!(n, 0 | 1));
     Ok(n == 1)
+}
+
+fn remember(desk: &Desk, kits: &[Kit<'_>; 2], version: &str) -> Result<()> {
+    desk.db.execute(
+        "INSERT OR REPLACE INTO companion_install(singleton,version,workspace,tools)
+         VALUES(1,?1,?2,?3)",
+        [version, kits[0].pin, kits[1].pin],
+    )?;
+    Ok(())
+}
+
+fn provision(desk: &Desk, base: &Profile<'_>, kits: &[Kit<'_>; 2], version: &str) -> Result<bool> {
+    if preference(desk, None)? {
+        return Ok(false);
+    }
+    let installed: Option<(String, String, String)> = desk
+        .db
+        .query_row(
+            "SELECT version,workspace,tools FROM companion_install WHERE singleton=1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?;
+    if let Some((old, workspace, tools)) = installed {
+        // After first setup, respect missing or changed files. Leave prior
+        // versions in place for rollback and never copy bytes from them.
+        if [workspace.as_str(), tools.as_str()] == [kits[0].pin, kits[1].pin]
+            || Version::parse(version)? <= Version::parse(&old)?
+        {
+            return Ok(false);
+        }
+        kits[0].verify_previous(base, &workspace)?;
+        kits[1].verify_previous(base, &tools)?;
+    }
+    let changed = kits::restore(base, kits, false)?;
+    remember(desk, kits, version)?;
+    Ok(changed)
+}
+
+/// No external processes, project access or account requests. Leave the app
+/// usable if a local conflict or lack of space requires attention in Settings.
+pub(super) fn startup(path: &Path, desk: &Desk) {
+    if let Ok(kits) = bundled()
+        && let Ok(base) = Profile::checked(path, desk)
+    {
+        let _ = provision(desk, &base, &kits, env!("CARGO_PKG_VERSION"));
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, serde::Deserialize)]
@@ -148,11 +197,19 @@ fn manage(host: &Host, action: Action) -> Reply<Value> {
     let _change = guard()?;
     let kits = bundled()?;
     let base = profile(host)?;
-    change(&base, &kits, action, |value| {
+    let mut status = change(&base, &kits, action, |value| {
         let desk = host.desk().map_err(anyhow::Error::msg)?;
+        if value == Some(false) {
+            remember(&desk, &kits, env!("CARGO_PKG_VERSION"))?;
+        }
         preference(&desk, value)
     })
-    .map_err(|_| CHANGED.into())
+    .map_err(|_| CHANGED.to_owned())?;
+    if action != Action::Inspect {
+        setup::invalidate();
+    }
+    status["disabledRoutes"] = json!(setup::holds(&*host.desk()?).map_err(|_| CHANGED.to_owned())?);
+    Ok(status)
 }
 
 #[tauri::command]
@@ -187,7 +244,14 @@ pub(super) async fn restore_companions(
         let _change = guard()?;
         current(&window, &host)?;
         let kits = bundled()?;
-        kits::restore(&profile(&host)?, &kits, inspect).map_err(|_| CHANGED.to_owned())
+        let changed =
+            kits::restore(&profile(&host)?, &kits, inspect).map_err(|_| CHANGED.to_owned())?;
+        if changed && !inspect {
+            setup::invalidate();
+            remember(&*host.desk()?, &kits, env!("CARGO_PKG_VERSION"))
+                .map_err(|_| CHANGED.to_owned())?;
+        }
+        Ok(changed)
     })
     .await
     .map_err(|_| "Installation interrupted. Check both packages again.".to_owned())?
@@ -338,7 +402,7 @@ async fn launch(window: WebviewWindow, host: Host, route: Launch, inspect: bool)
         let _change = guard()?;
         current(&window, &host)?;
         let base = profile(&host)?;
-        let disabled = preference(&*host.desk()?, None).map_err(|_| BLOCKED.to_owned())?;
+        let disabled = setup::blocked(&*host.desk()?, route).map_err(|_| BLOCKED.to_owned())?;
         let mut cmd =
             prepare(&base, &bundled()?, route, disabled).map_err(|_| BLOCKED.to_owned())?;
         if inspect {

@@ -4,7 +4,9 @@ use std::{
     os::unix::fs::{PermissionsExt, symlink},
 };
 
-fn fixture(run: impl FnOnce(&Desk, &Profile<'_>, &[Kit<'_>; 2]) -> Result<()>) -> Result<()> {
+pub(super) fn fixture(
+    run: impl FnOnce(&Desk, &Profile<'_>, &[Kit<'_>; 2]) -> Result<()>,
+) -> Result<()> {
     use sha2::{Digest, Sha256};
     let hash = |b: &[u8]| format!("{:x}", Sha256::digest(b));
     let page = b"offline test page";
@@ -41,6 +43,73 @@ fn fixture(run: impl FnOnce(&Desk, &Profile<'_>, &[Kit<'_>; 2]) -> Result<()>) -
     let desk = Desk::open(&root)?;
     let base = Profile::checked(&root, &desk)?;
     run(&desk, &base, &kits)
+}
+
+#[test]
+fn startup_honors_disablement_removal_and_missing_files_after_first_use() -> Result<()> {
+    fixture(|desk, base, kits| {
+        let startup = || provision(desk, base, kits, "1.0.2");
+        preference(desk, Some(true))?;
+        assert!(!startup()?);
+        assert_eq!(states(base, kits)?, [Status::Missing; 2]);
+        preference(desk, Some(false))?;
+        assert!(startup()?);
+        assert_eq!(states(base, kits)?, [Status::Ready; 2]);
+        assert!(!startup()?);
+        let apply = |action| change(base, kits, action, |value| preference(desk, value));
+        apply(Action::Remove)?;
+        assert!(!startup()?);
+        assert_eq!(states(base, kits)?, [Status::Removed; 2]);
+        apply(Action::Reinstate)?;
+        assert!(preference(desk, None)?);
+        apply(Action::Enable)?;
+        fs::rename(kits[1].root(base), base.path.join("set-aside"))?;
+        assert!(!startup()?);
+        assert_eq!(states(base, kits)?, [Status::Ready, Status::Missing]);
+        assert!(kits::restore(base, kits, false)?);
+        Ok(())
+    })
+}
+
+#[test]
+fn upgrade_checks_the_previous_pair_and_leaves_rollback_files_intact() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    fixture(|desk, base, kits| {
+        kits::restore(base, kits, false)?;
+        assert!(!provision(desk, base, kits, "1.0.2")?);
+        let script = b"replacement fixture";
+        let manifest = serde_json::to_vec(
+            &json!({"files":{"desktop.pyw":format!("{:x}", Sha256::digest(script))}}),
+        )?;
+        let pin = format!("{:x}", Sha256::digest(&manifest));
+        let next = [
+            Kit { ..kits[0] },
+            Kit {
+                pin: &pin,
+                files: &[("contents.json", &manifest), ("desktop.pyw", script)],
+                ..kits[1]
+            },
+        ];
+        next[1].validate()?;
+        assert!(!provision(desk, base, &next, "1.0.1")?);
+        assert!(!provision(desk, base, &next, "1.0.2")?);
+        let upgrade = || provision(desk, base, &next, "1.0.3");
+        let notes = kits[1].root(base).join("local");
+        fs::write(&notes, b"keep")?;
+        assert!(upgrade().is_err());
+        assert_eq!(fs::read(&notes)?, b"keep");
+        fs::remove_file(&notes)?;
+        kits[1].relocate(base, true)?;
+        assert!(upgrade().is_err());
+        kits[1].relocate(base, false)?;
+        assert_eq!(next[1].status(base)?, Status::Missing);
+        assert!(upgrade()?);
+        assert_eq!(states(base, kits)?, [Status::Ready; 2]);
+        assert_eq!(states(base, &next)?, [Status::Ready; 2]);
+        assert!(!upgrade()?);
+        assert!(kits[0].verify_previous(base, "../../unsafe").is_err());
+        Ok(())
+    })
 }
 
 #[test]
@@ -164,7 +233,8 @@ fn bundled_six_routes_are_prepared_without_running_editors_or_network() -> Resul
     let path = temp.path().canonicalize()?;
     let desk = Desk::open(&path)?;
     let base = Profile::checked(&path, &desk)?;
-    assert!(kits::restore(&base, &kits, false)?);
+    startup(&path, &desk);
+    assert_eq!(states(&base, &kits)?, [Status::Ready; 2]);
     assert!(crate::tool_runtime::available(&path));
     for target in [
         ToolTarget::Blender,

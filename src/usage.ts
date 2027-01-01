@@ -68,10 +68,33 @@ export function uniqueAttempts(list: Attempt[]) {
 export function localStep(a: Attempt) {
   return (
     !a.usage &&
-    (a.localCollection || ["coordinator", "verification"].includes(a.role)) &&
+    (a.localStep || a.localCollection || ["coordinator", "verification"].includes(a.role)) &&
     !a.thread &&
     !a.pid
   );
+}
+// A queued worker already has a model name. Only count it as model work
+// after a runtime receipt or provider output, and count retries separately.
+export function workSummary(rows: Attempt[]) {
+  const workers = new Set<string>();
+  let local = 0, unknown = 0, started = 0;
+  for (const row of uniqueAttempts(rows)) {
+    if (localStep(row)) {
+      local++;
+    } else if (row.usage || row.thread || row.runtimeTurn || row.directSent != null ||
+      row.firstOutput != null || row.text?.trim()) {
+      workers.add(row.worker || row.task || row.id);
+      started++;
+    } else {
+      unknown++;
+    }
+  }
+  return [
+    workers.size ? workers.size + (workers.size === 1 ? " model worker" : " model workers") : "",
+    started > workers.size ? started + " model attempts" : "",
+    local ? local + (local === 1 ? " local step" : " local steps") : "",
+    unknown ? unknown + (unknown === 1 ? " unconfirmed attempt" : " unconfirmed attempts") : "",
+  ].filter(Boolean).join(" · ");
 }
 export function summarize(list: Attempt[]) {
   const attempts = uniqueAttempts(list);

@@ -6,7 +6,7 @@ mod intent;
 
 pub(crate) fn for_message(opts: &Options, text: &str) -> Options {
     let mut effective = opts.clone();
-    if matches!(opts.mode.as_str(), "" | "auto")
+    if (opts.roblox_team || matches!(opts.mode.as_str(), "" | "auto"))
         && opts.access == "write"
         && opts.target.is_empty()
         && opts.route != "steer"
@@ -163,6 +163,17 @@ fn independent(intent: &intent::Intent, files: &[String], maximum: usize) -> usi
 }
 
 fn route(lower: &str, opts: &Options, cap: usize) -> Result<(usize, &'static str)> {
+    if opts.roblox_team {
+        let requested = intent::inspect(lower);
+        ensure!(
+            !requested.single && requested.requested.is_none_or(|n| n == roblox_team::SIZE),
+            "This message asks for a different worker count. Clear the Roblox team or revise the message."
+        );
+        return Ok((
+            roblox_team::SIZE,
+            "Roblox team selected. The Lead and seven specialists share the available worker slots.",
+        ));
+    }
     if opts.mode == "solo" {
         return Ok((1, "Solo selected for this request."));
     }
@@ -239,6 +250,12 @@ fn route(lower: &str, opts: &Options, cap: usize) -> Result<(usize, &'static str
 pub(crate) fn preview(text: &str, options: &Options, limit: usize) -> Result<Value> {
     ensure!(text.len() <= 1_000_000, "Message too long to preview.");
     validate_options(options)?;
+    if crate::connector::lookup::recognizes(text) {
+        return Ok(json!({
+            "count":0, "editing":false, "local":"connector",
+            "reason":"The desktop checks access before a live read from the linked source. No model request or edit is scheduled."
+        }));
+    }
     let effective = for_message(options, text);
     if effective.access == "write" && !effective.assignments.is_empty() {
         assignments::validate(&effective.assignments)?;

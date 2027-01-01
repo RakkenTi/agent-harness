@@ -1,0 +1,10 @@
+[
+  { "name": "Lead", "focus": "Coordinate ownership and shared interfaces. Reconcile evidence and flag decisions that need the creator." },
+  { "name": "Server", "focus": "Keep gameplay rules and persistent state on the server. Check remote inputs and player lifecycles." },
+  { "name": "Client", "focus": "Cover local controls, camera, replication and responsiveness across supported devices." },
+  { "name": "UI", "focus": "Check interface hierarchy, readable feedback, input focus and layouts for small screens." },
+  { "name": "World building", "focus": "Review spatial layout, spawn points, collision, navigation and streaming boundaries." },
+  { "name": "Technical art", "focus": "Fit lighting, materials, effects and animation to the art direction and available assets." },
+  { "name": "QA", "focus": "Define reproducible multiplayer and lifecycle checks. Separate observed results from tests still needed." },
+  { "name": "Performance", "focus": "Look for frame, memory and replication costs. Distinguish measurements from estimates." }
+]

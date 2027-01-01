@@ -5,7 +5,9 @@ use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::path::Path;
 pub(crate) mod awareness;
+pub(crate) mod editors;
 mod packages;
+pub(crate) mod setup;
 pub(crate) use packages::{
     API, PORTABLE, compatible_profile, manage, pin_for, prompt, recheck, requirements, verify_paths,
 };
@@ -37,6 +39,7 @@ pub(crate) fn enabled(p: &Value, name: &str) -> bool {
                 && flag.unwrap_or(false)
         }
         "godot" => p["kind"] == "Godot" && flag.unwrap_or(true),
+        "roblox" => p["kind"] == "Roblox" && !yes(p, "personal") && flag.unwrap_or(true),
         "blender" | "files" => flag.unwrap_or(true),
         _ => false,
     }

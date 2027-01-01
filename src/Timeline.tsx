@@ -25,6 +25,7 @@ import {
   errorText,
 } from './model'
 import { title } from './swarm'
+import { enabled } from './Plugins'
 import { summarize, estimate } from './usage'
 import type { Context } from './App'
 import { Tool, Mark, Dialog } from './ui'
@@ -53,6 +54,18 @@ const Prose = memo(({ text }: { text: string }) => (
     </Markdown>
   </div>
 ))
+export function LocalReply({message,ctx}:{message:Message;ctx:Context}) {
+  if (!message.local) return null
+  const lookup = !!message.connectorLookup
+  const project = ctx.project
+  const route = !project?.trusted ? 'projects' : enabled(project,'connector') ? 'connector' : 'plugins'
+  const label = route==='projects' ? 'Projects and trust' : route==='connector' ? 'Review connector' : 'Plugin settings'
+  return <div className="row">
+    <small>{message.blocked ? 'Blocked · ' : ''}{lookup ? 'Connector lookup' : 'Local reply'} · No model used</small>
+    {message.blocked && lookup && project?.id === message.project &&
+      <button type="button" onClick={()=>ctx.panel(route)}>{label}</button>}
+  </div>
+}
 export function Controls({
   run,
   ctx,
@@ -313,9 +326,11 @@ export function Timeline({
           <Pencil />
         </Tool>
       )}
-      <Tool label="Quote" onClick={() => ctx.insert('> ' + m.text.replaceAll('\n', '\n> ') + '\n')}>
-        <Quote />
-      </Tool>
+      {!(m.connectorLookup && m.role === 'assistant') && (
+        <Tool label="Quote" onClick={() => ctx.insert('> ' + m.text.replaceAll('\n', '\n> ') + '\n')}>
+          <Quote />
+        </Tool>
+      )}
       <Tool label="Branch here" onClick={() => open(m, 'branch')}>
         <GitBranch />
       </Tool>
@@ -359,7 +374,7 @@ export function Timeline({
               ) : (
                 <div className="answer">
                   <Mark size={21} />
-                  <Prose text={m.text} />
+                  {m.local ? <div><LocalReply message={m} ctx={ctx}/><Prose text={m.text} /></div> : <Prose text={m.text} />}
                 </div>
               )}
               {m.attachments?.map((c, i) => (
@@ -450,10 +465,12 @@ export function Timeline({
               </div>
             ))}
           <div className="actions">
-            <button onClick={() => open(more, 'retry')}>
-              <RotateCcw />
-              Retry in a new branch
-            </button>
+            {!more.local && (
+              <button onClick={() => open(more, 'retry')}>
+                <RotateCcw />
+                Retry in a new branch
+              </button>
+            )}
             <button onClick={() => open(more, 'rewind')}>Rewind</button>
           </div>
           <MessageContext

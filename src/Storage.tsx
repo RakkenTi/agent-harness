@@ -42,8 +42,8 @@ const names: Record<string, string> = {
   backups: 'Backups',
   checkpoints: 'Checkpoints',
 }
-export function Storage({ ctx }: { ctx: Context }) {
-  const [open, toggle] = useState(false)
+export function Storage({ ctx, page }: { ctx: Context; page?: boolean }) {
+  const [open, toggle] = useState(!!page)
   const [global, change] = useState(true)
   const scope = global ? 'global' : ctx.project.id
   const [rows, set] = useState<Location[]>([])
@@ -95,7 +95,7 @@ export function Storage({ ctx }: { ctx: Context }) {
   const archive = ['history', 'memory', 'checkpoints', 'backups'].includes(category)
   const disposable = archive || ['cache', 'renders', 'raw', 'verification', 'builds'].includes(category)
   return (
-    <details onToggle={(e) => toggle(e.currentTarget.open)}>
+    <details data-page={page} open={page} onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary>Storage and retention</summary>
       {error && (
         <p role="alert" className="warning">

@@ -35,7 +35,7 @@ fn disabled(h: &Harness, set: Option<bool>) -> Reply<bool> {
         if let Some(value) = set {
             global["bundledToolsDisabled"] = serde_json::json!(value);
             tx.put("settings", &global)?;
-            // Revoke the old opt-in in the same transaction, before any
+            // Revoke the old receipt in the same transaction, before any
             // removal or reinstatement. Enabling rechecks both current kits.
             installed::forget(tx)?;
         }
@@ -320,6 +320,40 @@ fn change(
     Ok(serde_json::json!({"workspace":workspace,"tools":tools,"disabled":disabled}))
 }
 
+/// Called from an approved setup plan. Use the exact same archive inventory,
+/// receipt and lock as Settings. A repair by itself never clears an opt-out.
+pub(crate) fn creative_action(
+    h:&Harness, p:&serde_json::Value, action:&str
+) -> Result<serde_json::Value> {
+    ensure!(!TOOLS.is_empty() && !WORKSPACE.is_empty(),"This build is missing Creative Tools.");
+    let exe=std::env::current_exe()?;
+    let base=exe.parent().ok_or_else(||anyhow::anyhow!("Missing application directory."))?;
+    let _lock=guard().map_err(anyhow::Error::msg)?;
+    let kits=bundled();
+    let apply=|action|change(base,&kits,action,|set|disabled(h,set).map_err(anyhow::Error::msg));
+    crate::desktop::setup_scope(h,p,true)?;
+    let mut status=match action {
+        "disable"=>apply(Action::Disable)?,
+        "repair"|"enable"=>{
+            let previous=apply(Action::Inspect)?;
+            if previous["workspace"]=="removed" || previous["tools"]=="removed" {
+                ensure!(action=="enable","These tools were removed. Approve enabling them to reinstate both folders.");
+                apply(Action::Reinstate)?;
+            }
+            recover(base,&kits,false).map_err(|_|anyhow::anyhow!("Keep the existing folders. Review modified or inactive packages in Settings."))?;
+            crate::desktop::setup_scope(h,p,true)?;
+            let state=apply(if action=="enable" {Action::Enable} else {Action::Inspect})?;
+            if state["disabled"]==false && state["workspace"]=="ready" && state["tools"]=="ready" {
+                installed::remember(h,base,&kits,crate::feed::installed())?;
+            }
+            state
+        }
+        _=>anyhow::bail!("Choose repair, enable or disable."),
+    };
+    status["runtime"]=serde_json::json!(tool_runtime::available(base));
+    Ok(status)
+}
+
 #[tauri::command]
 pub(crate) async fn manage_companions(
     window: tauri::WebviewWindow,
@@ -368,8 +402,20 @@ mod tests {
         let base = temp.path();
         let kits = bundled();
         ensure!(!tool_runtime::available(base));
-        ensure!(recover(base, &kits, false)?);
-        ensure!(!recover(base, &kits, false)?);
+        let profile = tempfile::tempdir()?;
+        let h = Harness::open(profile.path())?;
+        ensure!(installed::migrate(
+            &h,
+            base,
+            &kits,
+            crate::feed::installed()
+        )?);
+        ensure!(!installed::migrate(
+            &h,
+            base,
+            &kits,
+            crate::feed::installed()
+        )?);
         ensure!(tool_runtime::available(base));
         for target in [WorkspaceTarget::Studio, WorkspaceTarget::Wiki] {
             let (path, _handles) = bundle(base, kits[0].pin, "Workspace", target.entry())?;

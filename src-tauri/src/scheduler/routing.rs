@@ -37,11 +37,14 @@ fn text_capable(j: &Job) -> bool {
         && j.run["attachments"].as_array().is_none_or(Vec::is_empty)
 }
 
-fn uses_model(j: &Job) -> bool {
-    !budget::local_collection(&j.task)
-        && !matches!(plan::role(&j.task), "verification" | "coordinator")
-        && !(plan::role(&j.task) == "implementer"
-            && (j.run["reverse"].is_array() || j.run["writerChange"].is_string()))
+pub(super) fn uses_model(j: &Job) -> bool {
+    !local_step(&j.task, &j.run)
+}
+pub(super) fn local_step(task: &Value, run: &Value) -> bool {
+    budget::local_collection(task)
+        || matches!(plan::role(task), "verification" | "coordinator")
+        || (plan::role(task) == "implementer"
+            && (run["reverse"].is_array() || run["writerChange"].is_string()))
 }
 pub(super) fn request(db: &rusqlite::Connection, j: &Job) -> Result<Option<providers::Job>> {
     if j.task["provider"].is_null() && j.run["options"]["provider"].is_null() {

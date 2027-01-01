@@ -36,25 +36,18 @@ async function enterSettings() {
   return input
 }
 
-it('installs all six from Settings without a project, adapter or implicit launch', async () => {
-  let installed = false
+it('offers all six by default without a project, adapter, install step or implicit launch', async () => {
   invoke.mockImplementation(async (cmd, args) => {
     if (cmd === 'portable_snapshot') return notebook
     if (cmd === 'manage_companions' && args.action === 'inspect') {
-      const state = installed ? 'ready' : 'missing'
-      return { workspace: state, tools: state, disabled: false, runtime: true }
-    }
-    if (cmd === 'restore_companions' && args.inspect === false) {
-      installed = true
-      return true
+      return { workspace: 'ready', tools: 'ready', disabled: false, runtime: true }
     }
     if (cmd === 'desktop_tools' || cmd === 'open_workspace') return
     throw Error(cmd)
   })
   const draft = await enterSettings()
-  fireEvent.click(await screen.findByRole('button', { name: 'Install creative tools' }))
-  await screen.findByText('Creative tools installed')
-  expect(invoke.mock.calls.some(([cmd]) => ['desktop_tools', 'open_workspace', 'project_adapter'].includes(cmd))).toBe(false)
+  await screen.findByText('Creative tools ready')
+  expect(invoke.mock.calls.some(([cmd]) => ['restore_companions', 'desktop_tools', 'open_workspace', 'project_adapter'].includes(cmd))).toBe(false)
   const routes = [
     ['Set up Blender', 'desktop_tools', 'blender'],
     ['Set up Godot', 'desktop_tools', 'godot'],

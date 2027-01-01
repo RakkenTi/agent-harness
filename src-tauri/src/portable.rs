@@ -144,6 +144,11 @@ impl Desk {
                 singleton INTEGER PRIMARY KEY CHECK(singleton=1),
                 disabled INTEGER NOT NULL CHECK(disabled IN (0,1)));
             INSERT OR IGNORE INTO companion_settings VALUES(1,0);
+            CREATE TABLE IF NOT EXISTS companion_route_holds (
+                route TEXT PRIMARY KEY CHECK(route IN ('blender','godot','studio','wiki','voice','mesh')));
+            CREATE TABLE IF NOT EXISTS companion_install (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                version TEXT NOT NULL, workspace TEXT NOT NULL, tools TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS check_sessions (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,
                 chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,

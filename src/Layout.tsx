@@ -26,7 +26,7 @@ const stack = (size: number): Stack => ({ items: [], active: '', size })
 const empty = (): Layout => ({ left: stack(320), right: stack(410), bottom: stack(330) })
 const edges: Edge[] = ['left', 'right', 'bottom']
 export const dockable = (panel: string) =>
-  !['settings', 'projects', 'tools', 'layout', 'undo'].includes(panel) && Object.hasOwn(panels, panel)
+  !['settings', 'plugins', 'tool-setup', 'projects', 'tools', 'layout', 'undo', 'roblox', 'roblox-cloud', 'roblox-rojo'].includes(panel) && Object.hasOwn(panels, panel)
 export const floating =
   getCurrentWindow().label.replace(/^panel-/, '') !== 'main' ? getCurrentWindow().label.slice(6) : ''
 const resolveReview = 'Send or discard unsent feedback in Verification first.'

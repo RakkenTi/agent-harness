@@ -1,0 +1,17 @@
+{
+  "blender": ["blender", "blender bridge"],
+  "godot": ["godot", "godot engine", "godot bridge"],
+  "studio": ["studio", "game studio", "creative workspace"],
+  "wiki": ["wiki", "game wiki"],
+  "voice": ["elevenlabs", "eleven labs", "voice studio", "voice tools", "voice plugin"],
+  "mesh": ["meshy", "meshy ai", "mesh plugin"],
+  "roblox": ["roblox", "roblox studio", "roblox studio controls", "roblox studio bridge", "studio bridge"],
+  "rojo": ["rojo", "rojo server", "rojo sync", "roblox rojo"],
+  "open-cloud": ["open cloud", "roblox open cloud", "roblox cloud"],
+  "files": ["output checklist", "files plugin"],
+  "local.inventory": ["asset inventory", "local.inventory"],
+  "local.portable": ["portable filenames", "local.portable"],
+  "extension": ["project adapter", "adapter", "project provider"],
+  "connector": ["project connector", "connector", "linked source"],
+  "mcp": ["mcp", "offline mcp", "mcp tools", "mcp extensions"]
+}

@@ -1,0 +1,116 @@
+.rb-cloud .cloud-form,
+.rb-cloud .cloud-stack,
+.rb-cloud .cloud-check,
+.rb-cloud .cloud-receipt {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rb-cloud .cloud-form {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.rb-cloud :is(h3, h4, p, dl, dd, pre) {
+  margin: 0;
+}
+.rb-cloud :is(label, details, select, .rb-grid > *) {
+  min-width: 0;
+  max-width: 100%;
+}
+.rb-cloud > .rb-actions:first-child {
+  justify-content: space-between;
+}
+.rb-cloud .cloud-form label:not(.cloud-consent) {
+  display: block;
+}
+.rb-cloud .cloud-form :is(select, input[type='text']) {
+  display: block;
+  margin-top: 0.3rem;
+  width: 100%;
+  min-width: 0;
+}
+.rb-cloud .cloud-consent {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.55rem;
+  line-height: 1.45;
+}
+.rb-cloud .cloud-consent input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0.22rem 0 0;
+}
+.rb-cloud .cloud-bound {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.6rem;
+}
+.rb-cloud .cloud-bound dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.rb-cloud .cloud-bound dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rb-cloud .cloud-check,
+.rb-cloud .cloud-receipt,
+.rb-cloud .cloud-warning {
+  border-left: 3px solid var(--sky);
+  border-radius: 0 0.5rem 0.5rem 0;
+  padding: 0.65rem 0.8rem;
+  background: var(--nav);
+  gap: 0.3rem;
+}
+.rb-cloud .cloud-check span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.rb-cloud .cloud-warning,
+.rb-cloud .cloud-publish {
+  border-left: 3px solid var(--error);
+  padding: 0.55rem 0.75rem;
+}
+.rb-cloud .cloud-publish button {
+  border-color: var(--error);
+}
+.rb-cloud .cloud-tools > details,
+.rb-cloud .cloud-forget {
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--line);
+}
+.rb-cloud summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.rb-cloud summary::marker {
+  color: var(--muted);
+}
+.rb-cloud details[open] > * + * {
+  margin-top: 0.6rem;
+}
+.rb-cloud details > ul {
+  padding-left: 1.3rem;
+  margin-bottom: 0;
+}
+.rb-cloud details li + li {
+  margin-top: 0.2rem;
+}
+.rb-cloud code {
+  font-size: 0.9em;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rb-cloud pre {
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  padding: 0.6rem;
+}

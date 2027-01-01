@@ -1,5 +1,7 @@
 import { ContextMeter } from "./ContextMeter";
 import { BudgetNotice } from "./Budget";
+import { teamAvailable, useTeamSelection } from "./roblox/team";
+import { pluginSetupIntent, safeSetupLine } from "./pluginSetupIntent";
 import { Notifications } from "./Notifications";
 import { noticeSummary, type NoticeCounts } from "./notice";
 import { selectedWindow } from "./usage";
@@ -27,6 +29,7 @@ import {
   ListChecks,
   Columns3,
   PanelsTopLeft,
+  Boxes,
   LoaderCircle,
   RotateCcw,
   MessageSquare,
@@ -285,6 +288,9 @@ function Workspace({
   currentRef.current = scope;
   const project =
     state.projects.find((p) => p.id === scope.project) ?? state.projects[0];
+  const robloxTeam = useTeamSelection(project, scope.chat);
+  const robloxEnabled = !current?.background && !current?.side &&
+    teamAvailable(project, state.settings.find((s) => s.id === "global"));
   const reviews = useReviewInbox(state);
   const boards = useBoardInbox(state);
   const tasks = state.runs
@@ -321,16 +327,18 @@ function Workspace({
   const [queue] = useState(
     () =>
       new DraftQueue(
-        (at, d) =>
-          submit(at, {
+        (at, d) => {
+          const privateSetup = !safeSetupLine(d.text) && pluginSetupIntent(d.text)?.issue === "sensitive";
+          return submit(at, {
             kind: "draft",
-            text: d.text,
-            selection: d.selection,
+            text: privateSetup ? "" : d.text,
+            selection: privateSetup ? [0, 0] : d.selection,
             attachments: d.attachments,
             stamp: d.stamp,
             options: d.options ?? undefined,
             permission: d.permission,
-          }),
+          });
+        },
         (chat, d) => saveDrafts((map) => ({ ...map, [chat]: d })),
         report,
       ),
@@ -952,6 +960,11 @@ function Workspace({
                   <SquarePen />
                 </Tool>
               )}
+              {robloxEnabled && (
+                <Tool label="Roblox Studio controls" className="roblox-chat-link" onClick={() => panel("roblox")}>
+                  <Boxes />
+                </Tool>
+              )}
               <Tool label="Workspace tools" onClick={() => panel("tools")}>
                 <PanelsTopLeft />
               </Tool>
@@ -993,7 +1006,8 @@ function Workspace({
                 draft={Boolean(
                   draft.text.trim() &&
                   !draft.options?.target &&
-                  (draft.options?.mode === "swarm" ||
+                  (robloxTeam?.active ||
+                    draft.options?.mode === "swarm" ||
                     draft.options?.mode === "auto" ||
                     draft.options?.access === "write" ||
                     draft.options?.astra === "persistent"),
@@ -1013,6 +1027,8 @@ function Workspace({
                 choices={choices}
                 command={command}
                 trusted={project.trusted}
+                robloxEnabled={robloxEnabled}
+                pluginProject={project}
                 projectRoot={project.root}
                 projectId={project.id}
                 projectName={project.name}

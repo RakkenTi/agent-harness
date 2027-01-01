@@ -24,11 +24,19 @@ The portable desktop can coordinate up to eight independent text assignments. Wi
 
 On Windows, inspect an assignment in **Activity** and use **Ask in side chat** for a local status check. Use **Verification** for technical evidence. A successful check and your approval are recorded separately.
 
-## Install the six creative tools
+## Use the six creative tools
 
-In version 1.0.2, open **Settings → Plugins → Install creative tools**. Review the local installation for your account. Open Studio or Game Wiki, or choose the setup action for Blender or Godot. The two editor add-ons need separate installation and activation in their editor. ElevenLabs and Meshy offer local planning and separate approval for paid generation. See the [tool guides](companions/README.md).
+The app prepares all six tools locally on first launch or upgrade. Open **Settings → Plugins** to use Studio or Game Wiki, set up Blender or Godot, or open ElevenLabs or Meshy. Editor add-ons still need installation and activation in their editor. Paid generation requires separate approval. Disabled or removed tools stay off. See the [tool guides](companions/README.md).
 
 Ask “What can you do with the Godot plugin?” to check what the desktop can tell you locally. A verified installation alone cannot establish that an editor or provider is connected. No account, network request or generation is needed for this status check.
+
+Try “Set up Godot and Blender for this project, repair any broken integrations and verify they work.” Review the proposed steps before applying changes. The [chat setup guide](docs/plugin-setup-in-chat.md) covers connection checks, local task lookups and access limits. See the [portable guide](docs/portable-plugin-setup.md) for Linux and macOS.
+
+## Work with Roblox Studio on Windows
+
+Open a trusted Roblox project, choose **Roblox Studio controls** and select the correct Studio window. You can inspect the hierarchy, review Luau and scene changes, work with Rojo, and debug a local simulation. The optional Studio plugin runs multiplayer playtests on unpublished copies. A local example and a four-player test are included.
+
+[Get started with Roblox](docs/roblox.md) · [Multiplayer testing](docs/roblox-playtest.md) · [Rojo](docs/roblox-rojo.md) · [Art and media](docs/roblox-creative.md) · [Team preset](docs/roblox-team.md) · [Open Cloud](docs/roblox-cloud.md)
 
 ## Before running a worker
 
@@ -40,7 +48,7 @@ Ask “What can you do with the Godot plugin?” to check what the desktop can t
 
 ## Release policy
 
-Version 1.0.2 uses the same profile as 1.0.0 and 1.0.1. Quit and back up your profile before the one-time manual upgrade. On Windows, the official 1.0.2 build checks a signed release catalog and installs updates when idle by default. Open **Settings → App updates** to check now, receive notifications only or switch to manual updates. Existing preferences carry over.
+Version 1.0.3 uses the existing 1.0.x profile. Windows users on the official 1.0.2 build can choose **Settings → App updates → Check now**. Automatic updates use a signed catalog and wait until the app is idle. Earlier versions need a one-time manual upgrade. Back up your closed profile before upgrading. Existing preferences carry over.
 
 The [installation guide](docs/install.md) covers verification and recovery. Manual downloads include SHA-256 checksums and have no publisher code signature. The Apple silicon bundle has an ad hoc signature and is unnotarized. Linux and macOS use manual upgrades. Keep the operating system's trust settings in place.
 

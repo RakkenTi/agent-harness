@@ -48,6 +48,7 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  className = '',
   tools,
 }: {
   title: string
@@ -55,6 +56,7 @@ export function Dialog({
   onClose: () => void
   children: ReactNode
   wide?: boolean
+  className?: string
 }) {
   const notice = useContext(DialogNotice)
   const ref = useRef<HTMLDialogElement>(null)
@@ -67,7 +69,7 @@ export function Dialog({
     <dialog
       aria-label={title}
       ref={ref}
-      className={wide ? 'wide' : ''}
+      className={[wide && 'wide', className].filter(Boolean).join(' ')}
       onCancel={(e) => {
         e.preventDefault()
         onClose()

@@ -132,6 +132,10 @@ pub fn replay_message(
             && original["role"] == "user",
         "Choose a request from this chat."
     );
+    ensure!(
+        edit || !yes(&original, "local"),
+        "Send a fresh local request. There is no model run to retry."
+    );
     let mut next = req.clone();
     next.action = if restore {
         Action::Rewind {
@@ -171,6 +175,13 @@ pub fn replay_message(
             .and_then(|r| serde_json::from_value::<Options>(r["options"].clone()).ok())
             .unwrap_or_default();
         choices.after = None;
+        if choices.roblox_team {
+            // A copied draft needs its own explicit team selection.
+            choices.roblox_team = false;
+            choices.mode = "auto".into();
+            choices.count = 3;
+            choices.worker_modes.clear();
+        }
         choices.target.clear();
         choices.paths.clear();
         choices.assignments.clear();
@@ -208,6 +219,10 @@ pub fn replay_message(
             "Project access changed. Edit in a new branch and review the new permissions."
         );
         options = serde_json::from_value(r["options"].clone())?;
+        ensure!(
+            !options.roblox_team,
+            "Edit the request in a new branch and select the Roblox team again before sending."
+        );
     }
     options.target.clear();
     options.route = "queue".into();

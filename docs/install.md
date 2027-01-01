@@ -4,15 +4,15 @@ Choose a file from the [official releases](https://github.com/RakkenTi/agent-har
 
 ## Upgrade from 1.0.0 or 1.0.1
 
-Save your work, fully quit the running app and back up the closed profile and your projects. Use the same desktop edition and architecture. Version 1.0.2 reuses the existing profile. Run the verified installer once on Windows, install the newer package on Linux or replace the closed application bundle on macOS. Reopen the app and check your project and permissions. Future Linux and macOS releases use the same manual steps.
+Save your work, fully quit the running app and back up the closed profile and your projects. Use the same desktop edition and architecture. Version 1.0.3 reuses the existing profile. Run the verified installer once on Windows, install the newer package on Linux or replace the closed application bundle on macOS. Reopen the app and check your project and permissions. Future Linux and macOS releases use the same manual steps.
 
 ## Windows x64
 
 Run the following in PowerShell from the download directory. The two hashes should match.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.2-x64-setup.exe
-Get-Content -LiteralPath .\Agent-Harness-1.0.2-x64-setup.exe.sha256
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.3-x64-setup.exe
+Get-Content -LiteralPath .\Agent-Harness-1.0.3-x64-setup.exe.sha256
 ```
 
 Use an ordinary Windows account with the [Microsoft WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) installed. Run the checked setup file. Choose the desktop shortcut and sign-in behavior you want. The application installs at `%LOCALAPPDATA%\Programs\Agent Harness Desktop\Agent Harness Desktop.exe`.
@@ -37,22 +37,22 @@ Keep the setup file and your backup. After a successful in-app update, use App u
 
 ### Keep creative tools installed
 
-Use **Settings → Plugins → Install creative tools**. On a later Windows update the app can install new versions of the bundled tools only after a verified installation choice. Disabled, removed or modified copies stay untouched. If upgrading from an older build, check the tools once in Plugins. Project access, editor setup and connections remain separate.
+Windows prepares the bundled tools locally on normal startup, including when the app starts in the tray. After an in-app update, preparation waits for the new version to pass its startup checks. An isolated installation check skips this step. The app preserves disabled or removed tools, modified folders and the previous version’s files.
 
-For offline maintenance, quit the app and run the installed executable with the single argument `--install-creative-tools`. This requires an existing profile and an ordinary Windows account. It installs the embedded tools and records that choice for later releases. It refuses to override a disabled or removed installation. Exit code 0 indicates success. An error leaves project permissions unchanged.
+For offline maintenance, quit the app and run the installed executable with the single argument `--install-creative-tools`. This requires an existing profile and an ordinary Windows account. It verifies the embedded tools and restores missing folders. It refuses to override a disabled or removed installation. Exit code 0 indicates success. An error leaves project permissions unchanged.
 
 ## Fedora 45 x86_64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.2-fc45.x86_64.rpm.sha256
-sudo dnf install ./Agent-Harness-1.0.2-fc45.x86_64.rpm
+sha256sum --check Agent-Harness-1.0.3-fc45.x86_64.rpm.sha256
+sudo dnf install ./Agent-Harness-1.0.3-fc45.x86_64.rpm
 ```
 
 ## Ubuntu 24.04 amd64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.2-amd64.deb.sha256
-sudo apt install ./Agent-Harness-1.0.2-amd64.deb
+sha256sum --check Agent-Harness-1.0.3-amd64.deb.sha256
+sudo apt install ./Agent-Harness-1.0.3-amd64.deb
 ```
 
 Only proceed with installation after a successful checksum check and if local policy accepts an unsigned package. Both Linux packages provide `agent-harness-desktop`. Launch it from the desktop menu as your normal account. The app requires a graphical session. Optional integrations can require a running keyring, session bus, or working user namespaces. No package repository or signing root is installed.
@@ -60,19 +60,19 @@ Only proceed with installation after a successful checksum check and if local po
 ## macOS on Apple silicon
 
 ```sh
-shasum -a 256 -c Agent-Harness-1.0.2-arm64.app.zip.sha256
+shasum -a 256 -c Agent-Harness-1.0.3-arm64.app.zip.sha256
 ```
 
 After verification, expand the archive and move **Agent Harness Desktop.app** to Applications if your device allows it. The bundle has no Developer ID signature or notarization. macOS may refuse to launch it. Keep Gatekeeper enabled and follow [Apple's guidance](https://support.apple.com/en-us/102445). A local build is another option.
 
-## Install and manage the plugins
+## Use and manage the plugins
 
-1. Go to **Settings → Plugins** and choose **Install creative tools**. Check the local installation prompt. All six tools ship inside the desktop download. Windows and macOS include the helper runtime. On Linux, apt or dnf installs system Python and Tk along with the app.
+1. Open **Settings → Plugins**. The app prepares all six tools from the included files on first launch or upgrade. This step runs locally without opening a tool, accessing a project or connecting to a provider. Windows and macOS include the helper runtime. On Linux, apt or dnf installs system Python and Tk along with the app.
 2. Choose **Open Studio** or **Open Game Wiki** to review local files in your browser. Save exports before closing the tab.
 3. For **Set up Blender** or **Set up Godot**, close the editor first. Check the target profile or project path, review the proposed changes and approve only the intended installation. Enable the add-on from Blender preferences or Godot Project Settings → Plugins.
 4. **Open ElevenLabs** and **Open Meshy** launch their desktop tools. Online work requires separate credentials and consent. Review usage and charges before proceeding. Keep credentials out of prompts and shared files.
 
-**Check installed tools** verifies the local packages. You can disable launches, remove the tools from use, or reinstate them. Closing running tools and removing the editor add-ons are separate actions. See the [guides](../companions/README.md) for the details. The Windows [project adapter](adapters.md) picker accepts a separately reviewed local file.
+**Check installed tools** verifies the local packages. If a folder goes missing after setup, choose **Repair creative tools**. Back up changed or conflicting folders and move them aside before repair. The app keeps disabled and removed tools off across upgrades and repairs. After reinstating removed tools, choose **Enable creative tools** to use them again. Closing running tools and removing editor add-ons are separate actions. See the [guides](../companions/README.md) for the details. The Windows [project adapter](adapters.md) picker accepts a separately reviewed local file.
 
 ## Restore a previous environment
 

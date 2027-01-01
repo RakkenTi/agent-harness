@@ -89,6 +89,8 @@ export function useMaintenance(state: State, queue: DraftQueue, report: (value: 
         return 'Open Unsent feedback in the chat header and send or discard the review first.'
       if (document.querySelector('[data-pending-board]'))
         return 'Open Unsaved board changes in the chat header and save or discard the edits first.'
+      if (document.querySelector('[data-pending-script]'))
+        return 'Return to Roblox Studio controls and save or discard the script draft first.'
       if (edited()) return 'Finish or close the edited form first.'
       if (document.querySelector('[aria-busy=true]'))
         return 'Wait for the current operation to finish.'
@@ -290,7 +292,7 @@ export function ScheduledUpdate({ state, open }: { state: State; open: () => voi
   )
 }
 
-export function Updates({ ctx, onNotesOpened }: { ctx: Context; onNotesOpened?: () => void }) {
+export function Updates({ ctx, onNotesOpened, page }: { ctx: Context; onNotesOpened?: () => void; page?: boolean }) {
   const section = useRef<HTMLDetailsElement>(null)
   // A lazy settings panel can mount several frames after a notification.
   // Acknowledge only once this instance has exposed the signed notes.
@@ -302,12 +304,12 @@ export function Updates({ ctx, onNotesOpened }: { ctx: Context; onNotesOpened?: 
       if (!info.isConnected) return
       if (info.open) {
         info.scrollIntoView?.({ block: 'center' })
-        info.querySelector('summary')?.focus({ preventScroll: true })
+        ;(page ? info : info.querySelector('summary'))?.focus({ preventScroll: true })
       }
       onNotesOpened()
     })
     return () => cancelAnimationFrame(frame)
-  }, [onNotesOpened])
+  }, [onNotesOpened, page])
   const settings = ctx.state.settings.find((v) => v.id === 'global')!
   const row = ctx.state.updates?.[0]
   const [error, fail] = useState('')
@@ -396,7 +398,7 @@ export function Updates({ ctx, onNotesOpened }: { ctx: Context; onNotesOpened?: 
     }
   }
   return (
-    <details ref={section} className="app-updates">
+    <details ref={section} className="app-updates" data-page={page} open={page} tabIndex={page ? -1 : undefined}>
       <summary>
         App updates{' '}
         <small>

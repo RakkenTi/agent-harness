@@ -146,6 +146,7 @@ jobs:
       - name: Build and test the embedded interface
         shell: bash
         run: |
+          node roblox-studio/build.mjs --check
           npm ci --ignore-scripts --no-audit --no-fund
           VITE_OFFLINE_WORKSPACE=1 VITE_DESKTOP_TOOLS=1 npm run build
           npm test -- --maxWorkers=2 --testTimeout=30000
@@ -155,6 +156,8 @@ jobs:
         run: |
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- portable:: extensions:: identity:: publication::paired publication::tests::reconcile_a_crash codex::inventory::tests::fixture_worker_checks projects::first_edit::automatic_edit_can_start scheduler::dependency_tests::retry_requires_the_same_restoration desktop::workspace:: desktop::adapter_install:: plugins::awareness:: tool_runtime::
           if ($LASTEXITCODE -ne 0) { throw 'Host tests failed' }
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- roblox:: plan::roblox_team:: plan::plugin_setup:: plugins::editors:: plugins::setup:: connector::lookup:: scheduler::blocked:: --skip official_server_handshake_when_requested --skip real_rojo_on_a_disposable_project_when_explicitly_enabled
+          if ($LASTEXITCODE -ne 0) { throw 'Roblox and plugin setup tests failed' }
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- feed:: update:: webview::
           if ($LASTEXITCODE -ne 0) { throw 'Update and recovery tests failed' }
           pwsh -NoProfile -File scripts/windows-test.ps1
@@ -241,6 +244,7 @@ jobs:
       - name: Build and test the Fedora application
         shell: bash
         run: |
+          node roblox-studio/build.mjs --check
           python3 -I -B scripts/package-companions.py .lab/release-kits
           export HARNESS_DESKTOP_COMPANION_DIR="$PWD/.lab/release-kits"
           npm ci --ignore-scripts --no-audit --no-fund

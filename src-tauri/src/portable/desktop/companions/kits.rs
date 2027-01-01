@@ -82,7 +82,39 @@ fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+#[derive(serde::Deserialize)]
+struct Manifest {
+    files: BTreeMap<String, String>,
+}
+
+fn valid_name(name: &str) -> bool {
+    name.len() <= 512
+        && name.split('/').all(|part| {
+            !part.is_empty() && !part.starts_with('.') && !part.contains(['\\', ':', '\0'])
+        })
+}
+
 impl Kit<'_> {
+    fn budget(&self) -> usize {
+        if self.prefix == "Tools" {
+            crate::tool_runtime::TOOLS_LIMIT
+        } else {
+            8 * crate::tool_runtime::MIB
+        }
+    }
+
+    fn check_member(&self, name: &str, size: usize, remaining: &mut usize) -> Result<()> {
+        let helper = self.prefix == "Tools" && name == "agent-tools" && cfg!(target_os = "macos");
+        let limit = if helper {
+            crate::tool_runtime::HOST_LIMIT
+        } else {
+            crate::tool_runtime::MIB
+        };
+        ensure!(size <= limit && size <= *remaining);
+        *remaining -= size;
+        Ok(())
+    }
+
     // The embedded manifest pins the list used for installation. Verify it
     // once per running build. Disk checks then compare every byte to that list.
     pub fn validate(&self) -> Result<()> {
@@ -90,33 +122,12 @@ impl Kit<'_> {
         ensure!((2..=129).contains(&self.files.len()));
         let (first, data) = self.files[0];
         ensure!(first == "contents.json" && data.len() <= 65536 && digest(data) == self.pin);
-        #[derive(serde::Deserialize)]
-        struct Manifest {
-            files: BTreeMap<String, String>,
-        }
         let Manifest { mut files } = serde_json::from_slice(data)?;
         ensure!(files.contains_key(self.entry) && !files.contains_key(first));
-        let mut remaining = if self.prefix == "Tools" {
-            crate::tool_runtime::TOOLS_LIMIT
-        } else {
-            8 * crate::tool_runtime::MIB
-        };
+        let mut remaining = self.budget();
         for &(name, bytes) in &self.files[1..] {
-            let helper =
-                self.prefix == "Tools" && name == "agent-tools" && cfg!(target_os = "macos");
-            let limit = if helper {
-                crate::tool_runtime::HOST_LIMIT
-            } else {
-                crate::tool_runtime::MIB
-            };
-            ensure!(
-                name.len() <= 512
-                    && name.split('/').all(|part| !part.is_empty()
-                        && !part.starts_with('.')
-                        && !part.contains(['\\', ':', '\0']))
-            );
-            ensure!(bytes.len() <= limit && bytes.len() <= remaining);
-            remaining -= bytes.len();
+            ensure!(valid_name(name));
+            self.check_member(name, bytes.len(), &mut remaining)?;
             ensure!(files.remove(name).context("Unlisted companion file")? == digest(bytes));
         }
         ensure!(files.is_empty());
@@ -137,13 +148,69 @@ impl Kit<'_> {
     }
 
     fn verify(&self, root: &Path) -> Result<()> {
+        let mut buffer = [0_u8; 32768];
+        Self::walk(root, self.files.iter().copied(), |_, file, content| {
+            ensure!(file.metadata()?.len() == content.len() as u64);
+            for chunk in content.chunks(buffer.len()) {
+                file.read_exact(&mut buffer[..chunk.len()])?;
+                ensure!(&buffer[..chunk.len()] == chunk);
+            }
+            ensure!(file.read(&mut buffer[..1])? == 0);
+            Ok(())
+        })
+    }
+
+    /// A receipt identifies the old manifest, never a file to run. Check the
+    /// old folder as strictly as a current one before upgrading either kit.
+    pub fn verify_previous(&self, base: &Profile<'_>, pin: &str) -> Result<()> {
+        ensure!(pin.len() == 64 && pin.bytes().all(|b| b.is_ascii_hexdigit()));
+        same_file(&base.dir, base.path)?;
+        let name = format!("{}-{}", self.prefix, &pin[..16]);
+        let root = base.path.join(&name);
+        let inactive = base.path.join(format!("Inactive-{name}"));
+        ensure!(
+            matches!(inactive.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        );
+        let manifest = "contents.json";
+        let file = files::at(&directory(&root)?, &CString::new(manifest)?, libc::O_RDONLY)?;
+        let meta = file.metadata()?;
+        ensure!(
+            meta.is_file()
+                && meta.nlink() == 1
+                && meta.len() <= 65536
+                && meta.uid() == unsafe { libc::geteuid() }
+                && meta.mode() & 0o7777 == mode(manifest)
+        );
+        let mut bytes = Vec::new();
+        file.take(65537).read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= 65536 && digest(&bytes) == pin);
+        let Manifest { mut files } = serde_json::from_slice(&bytes)?;
+        ensure!((1..=128).contains(&files.len()) && files.contains_key(self.entry));
+        ensure!(files.insert(manifest.to_owned(), pin.to_owned()).is_none());
+        let mut remaining = self.budget() + bytes.len();
+        let entries = files.iter().map(|(name, hash)| (name.as_str(), hash));
+        Self::walk(&root, entries, |name, file, expected| {
+            let len = file.metadata()?.len();
+            self.check_member(name, usize::try_from(len)?, &mut remaining)?;
+            let mut hash = Sha256::new();
+            ensure!(std::io::copy(&mut file.take(len + 1), &mut hash)? == len);
+            ensure!(format!("{:x}", hash.finalize()) == *expected);
+            Ok(())
+        })
+    }
+
+    fn walk<'a, T>(
+        root: &Path,
+        entries: impl Iterator<Item = (&'a str, T)>,
+        mut check: impl FnMut(&str, &mut File, T) -> Result<()>,
+    ) -> Result<()> {
         let mut dirs = BTreeMap::new();
         dirs.insert(
             root.to_owned(),
             (directory(root)?, BTreeSet::<OsString>::new()),
         );
-        let mut buffer = [0_u8; 32768];
-        for &(name, content) in self.files {
+        for (name, content) in entries {
+            ensure!(valid_name(name));
             let mut path = root.to_owned();
             let mut parts = name.split('/').peekable();
             while let Some(part) = parts.next() {
@@ -164,14 +231,10 @@ impl Kit<'_> {
                         && m.nlink() == 1
                         && m.uid() == unsafe { libc::geteuid() }
                         && m.mode() & 0o7777 == mode(name)
-                        && m.len() == content.len() as u64
                 );
-                for chunk in content.chunks(buffer.len()) {
-                    file.read_exact(&mut buffer[..chunk.len()])?;
-                    ensure!(&buffer[..chunk.len()] == chunk);
-                }
-                ensure!(file.read(&mut buffer[..1])? == 0);
+                check(name, &mut file, content)?;
                 same_file(&file, &path)?;
+                break;
             }
         }
         // Reject unlisted files and even empty extra directories. They may

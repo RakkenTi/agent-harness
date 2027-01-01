@@ -285,15 +285,16 @@ export function SwarmMap({
           style={at(center)}
           aria-pressed={!selected}
           onClick={() => choose?.('')}
-          aria-label={'Orchestrator · ' + phase(run.status)}
+          aria-label={'Local scheduler · ' + phase(run.status) + ' · No model'}
+          title="Schedules work on this device without a model call"
         >
           <span className="sw-core">
             <Network />
           </span>
           <span className="sw-label">
-            <b>Orchestrator</b>
+            <b>Local scheduler</b>
             <span>{!replay && run.status === 'ready_to_test' && run.user === 'required'
-              ? 'Awaiting review' : phase(run.status)}</span>
+              ? 'Awaiting review' : 'No model'}</span>
           </span>
         </button>
       )}

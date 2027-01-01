@@ -251,6 +251,7 @@ impl Harness {
             let _held = trusted.then(|| projects::identity::pin(&p)).transpose()?;
             if let Some(mut old)=tx.find("approvals",s(&p,"trustId"))?{old["status"]=json!("revoked");tx.put("approvals",&old)?;}
             invalidate(tx,project,"Project trust changed. Review access and retry this task.")?;
+            crate::connector::lookup::clear(tx,&mut p)?;
             let grant=id();
             tx.put("approvals",&json!({"id":grant,"project":project,"root":hash(s(&p,"root")),"folderId":p["folderId"],"operation":"trust","source":"desktop","status":if trusted{"active"}else{"revoked"},"version":expected+1,"at":now()}))?;
             p["trusted"]=json!(trusted);p["permission"]=json!(expected+1);p["trustId"]=json!(grant);
@@ -260,6 +261,7 @@ impl Harness {
             Ok(p)
         });
         if result.is_ok() {
+            crate::roblox::disconnect(project);
             self.recheck_terminals(Some(project));
         }
         result

@@ -28,6 +28,7 @@ import type { ProviderSelection } from './model'
 import type { DraftTarget } from './PortableBoardAssignments'
 import { BoardDrafts, portableScope } from './BoardDrafts'
 import { usePortableClose } from './PortableClose'
+import { usePluginSetup } from './PluginSetup'
 
 const Addons = lazy(() => import('./Addons').then((m) => ({ default: m.Addons })))
 const PluginInstallers = lazy(() => import('./PluginInstallers').then((m) => ({ default: m.PluginInstallers })))
@@ -83,8 +84,21 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
   const [error, alert] = useState('')
   const [busy, setBusy] = useState('')
   const [editing, editFiles] = useState(false)
+  const setup = usePluginSetup({
+    project: view?.project ?? '',
+    chat: view?.chat ?? '',
+    permission: 0,
+    portable: true,
+    disabled: !view || !!busy || !!view.running || !!view.checking || editing || !!hub.badge || hub.blocked,
+    onOpen: (name) => {
+      const folder = view?.projects.find((p) => p.id === view.project)?.folder
+      if (name === 'tools' && folder) showTools(true)
+      else showPlugins(true)
+    },
+  })
   const [open, toggle] = useState(() => window.innerWidth > 760)
   const thread = useRef<HTMLDivElement>(null)
+  const reviewingSetup = useRef(false)
   const scroll = useRef<number | undefined>(undefined)
   const pending = useRef(false)
   const assignmentDrafts = useRef<DraftTarget>(null)
@@ -107,9 +121,17 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
 
   useLayoutEffect(() => {
     if (!thread.current) return
+    if (setup.card) {
+      if (!reviewingSetup.current && !setup.busy) {
+        thread.current.querySelector('.setup-chat')?.scrollIntoView?.({ block: 'start' })
+        reviewingSetup.current = true
+      }
+      return
+    }
+    reviewingSetup.current = false
     thread.current.scrollTop = thread.current.scrollHeight - (scroll.current ?? 0)
     scroll.current = undefined
-  }, [first, last, view?.chat, busy === 'ask'])
+  }, [first, last, view?.chat, busy === 'ask', setup.busy, !!setup.card])
 
   const perform = async (kind: string, work: () => Promise<void>) => {
     if (pending.current) return
@@ -168,6 +190,7 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
   const folder = projects.find((p) => p.id === project)?.folder ?? ''
   const scope = portableScope(project, chat, folder)
   const draft = drafts[scope] ?? ''
+  const pluginAction = !!draft.trim() && setup.intent(draft)
   // A notebook has no project or provider. Offer the local check explicitly,
   // while keeping Save note and its keyboard shortcut unchanged.
   const notebookPlugins = !folder && draft.length <= 200 &&
@@ -177,9 +200,10 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
   const running = busy === 'ask' || busy === 'stage' ? chat : view.running
   const edits = !!folder && editing && !hub.badge
   const checking = busy === 'checks' || !!view.checking
-  const locked = !!busy || !!running || checking
+  const locked = !!busy || !!running || checking || setup.busy
   const setDraft = (text: string) => edit((d) => ({ ...d, [scope]: text }))
   const send = (ask: boolean) => {
+    if (ask && pluginAction) return
     if (locked || !draft.trim() || (ask && ((!folder && !notebookPlugins) || hub.blocked))) return
     void perform(ask ? (notebookPlugins ? 'plugins' : 'ask') : 'note', async () => {
       if (ask) {
@@ -342,8 +366,9 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
               project questions, install Codex CLI, put it on PATH and sign in.
             </p>
             <p>
-              Use Settings → Plugins for creative tools. Ask “What plugins are installed?” here for
-              a local check. Changes supports local edits and up to eight text assignments.
+              Use Settings → Plugins for creative tools. Ask “What plugins are installed?” for a local
+              check or “Set up Godot and Blender” to review each action separately.
+              Changes supports local edits and up to eight text assignments.
               Terminal access and the built-in updater require the Windows host.
             </p>
           </details>
@@ -403,7 +428,7 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
           )}
           <span>
             <LockKeyhole size={14} />
-            {edits ? 'Approval required' : folder ? 'Read-only' : 'Local'}
+            {edits ? 'Approval required' : pluginAction || setup.card ? 'Local review' : folder ? 'Read-only' : 'Local'}
           </span>
         </header>
         {pluginsOpen && (
@@ -507,7 +532,7 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                   Earlier messages
                 </button>
               )}
-              {!messages.length && !running && (
+              {!messages.length && !running && !setup.card && (
                 <div className="pt-empty">
                   {folder ? <Folder /> : <NotebookPen />}
                   <h1>{folder ? 'Explore ' + folderName(folder) : 'Start with a note'}</h1>
@@ -550,6 +575,7 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                   <p>{m.text}</p>
                 </article>
               ))}
+              {setup.card}
               {running && (
                 <div className="pt-running" role="status">
                   <LoaderCircle size={17} className="spin" />
@@ -626,12 +652,21 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                   >
                     <NotebookPen /> Save note
                   </button>
-                  {notebookPlugins && (
+                  {pluginAction && (
+                    <button
+                      className="primary"
+                      disabled={locked || !!hub.badge || hub.blocked}
+                      onClick={() => void setup.review(draft, 'write')}
+                    >
+                      <Puzzle /> Review plugin setup
+                    </button>
+                  )}
+                  {!pluginAction && notebookPlugins && (
                     <button disabled={locked || hub.blocked} onClick={() => send(true)}>
                       Check plugins
                     </button>
                   )}
-                  {folder && (
+                  {!pluginAction && folder && (
                     <button
                       className="primary"
                       disabled={locked || hub.blocked || !draft.trim()}
@@ -643,9 +678,13 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                 </div>
               </div>
               <small>
-                {folder
-                  ? 'Read-only requests can use up to four prior exchanges. Local notes are excluded from the prompt.'
-                  : 'Saved on this device. No model required.'}
+                {pluginAction
+                  ? hub.badge || hub.blocked
+                    ? 'Review plugin setup outside an active Hub assignment.'
+                    : 'Local review only. No message goes to a provider. Keep credentials out of chat.'
+                  : folder
+                    ? 'Read-only requests can use up to four prior exchanges. Local notes are excluded from the prompt.'
+                    : 'Saved on this device. No model required.'}
               </small>
             </>
           )}

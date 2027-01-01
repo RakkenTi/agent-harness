@@ -15,6 +15,7 @@ export function enabled(p: Project, id: string): boolean {
   if (!p) return id === 'files'
   if (id === 'extension') return !!(p.trusted && !p.personal && extensionProject(p) && p.plugins?.extension && p.provider?.digest===p.extensionDigest)
   if (id === 'godot' && p.kind !== 'Godot') return false
+  if (id === 'roblox') return p.kind === 'Roblox' && !p.personal && (p.plugins?.roblox ?? true)
   if (id === 'connector') return !!(p.provider?.connector && enabled(p, 'extension') && p.plugins?.connector)
   return (
     p.plugins?.[id] ??
@@ -22,13 +23,17 @@ export function enabled(p: Project, id: string): boolean {
   )
 }
 export function available(p: Project, name: string) {
+  if (['roblox', 'roblox-cloud', 'roblox-rojo'].includes(name)) return enabled(p, 'roblox')
   if (['game', 'evidence'].includes(name)) return enabled(p, 'godot')
-  if (name === 'connector') return !!p?.connector || enabled(p, 'connector')
+  if (name === 'connector') return !!p?.connector || !!p?.connectorTaskAccess || enabled(p, 'connector')
   return true
 }
-export function Plugins({ ctx }: { ctx: Context }) {
+export function Plugins({ ctx, page = false }: { ctx: Context; page?: boolean }) {
   const { project: p } = ctx
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(page)
+  const creative = import.meta.env.VITE_OFFLINE_WORKSPACE === '1' && import.meta.env.VITE_DESKTOP_TOOLS === '1'
+  const [tab, select] = useState(creative ? 'Creative tools' : 'Project integrations')
+  const tabs = [...(creative ? ['Creative tools'] : []), 'Project integrations', 'Install packages', 'MCP extensions']
   const provider=p.provider
   const catalog=[...packages]
   if(provider?.digest && extensionProject(p)) {
@@ -60,24 +65,37 @@ export function Plugins({ ctx }: { ctx: Context }) {
     }
   }
   return (
-    <details onToggle={(event) => {
+    <details data-page={page} open={page || undefined} onToggle={(event) => {
       if (event.target === event.currentTarget) setExpanded(event.currentTarget.open)
     }}>
       <summary>Plugins · {p.name}</summary>
-      {expanded && import.meta.env.VITE_OFFLINE_WORKSPACE === '1' &&
-        import.meta.env.VITE_DESKTOP_TOOLS === '1' && <PluginInstallers key={'creative-' + p.id} />}
-      {expanded && <ProjectAdapterInstaller key={'adapter-' + p.id} />}
-      <LocalPackages key={'packages-' + p.id} ctx={ctx} />
-      <Addons key={'mcp-' + p.id} project={p.id} permission={p.permission}
-        globalSafe={!!(ctx.state.settings.find(v => v.id === 'global') as {pluginSafeMode?:boolean} | undefined)?.pluginSafeMode} />
-      <h4>Project integrations</h4>
+      {page && <nav className="pref-subnav" aria-label="Plugin sections">
+        {tabs.map(name => <button key={name} aria-current={name===tab?'page':undefined}
+          onClick={()=>select(name)}>{name}</button>)}
+      </nav>}
+      <div hidden={page && tab!=='Creative tools'}>
+        {expanded && creative && <PluginInstallers key={'creative-' + p.id} />}
+        {page && p.kind==='Roblox' && <button onClick={()=>enabled(p,'roblox') ? ctx.panel('roblox') : select('Project integrations')}>
+          {enabled(p,'roblox') ? 'Open Roblox Studio controls' : 'Review Roblox permissions'}
+        </button>}
+      </div>
+      <div hidden={page && tab!=='Install packages'}>
+        {expanded && <ProjectAdapterInstaller key={'adapter-' + p.id} />}
+        <LocalPackages key={'packages-' + p.id} ctx={ctx} />
+      </div>
+      <div hidden={page && tab!=='MCP extensions'}>
+        <Addons key={'mcp-' + p.id} project={p.id} permission={p.permission}
+          globalSafe={!!(ctx.state.settings.find(v => v.id === 'global') as {pluginSafeMode?:boolean} | undefined)?.pluginSafeMode} />
+      </div>
+      <div hidden={page && tab!=='Project integrations'}>
+      {!page && <h4>Project integrations</h4>}
       {provider?.error && <p role="alert">{provider.error}</p>}
       {provider?.digest && <details><summary>Installed locally · {provider.name} {provider.version}</summary>
         <p>{provider.capabilities?.join(' · ')} · API {provider.api}</p>
         <code style={{overflowWrap:'anywhere'}}>{provider.digest}</code>
         <p>Refresh the project files to detect a match. Close the application before replacing or removing this adapter.</p>
       </details>}
-      {p.connector && !enabled(p,'connector') && <button onClick={()=>ctx.panel('connector')}>Review paused connection</button>}
+      {(p.connector || p.connectorTaskAccess) && !enabled(p,'connector') && <button onClick={()=>ctx.panel('connector')}>Review paused connection</button>}
       <p>
         These switches apply only to {p.name}. Enable when idle. Disabling a plugin can block active
         work at the next checkpoint.
@@ -94,6 +112,7 @@ export function Plugins({ ctx }: { ctx: Context }) {
           Connector and publishing each require separate approval.
         </p>
       )}
+      {enabled(p,'roblox') && <button onClick={() => ctx.panel('roblox')}>Open Roblox Studio controls</button>}
       {catalog.map((m) => {
         const privateAdapter = ['extension', 'connector'].includes(m.id)
         if (privateAdapter && (!extensionProject(p) || p.personal)) return null
@@ -101,6 +120,8 @@ export function Plugins({ ctx }: { ctx: Context }) {
         const reason =
           privateAdapter && !p.trusted
             ? 'Requires a trusted project'
+            : m.id === 'roblox' && p.kind !== 'Roblox'
+              ? 'Requires a Roblox Studio or Rojo project'
             : m.id === 'godot' && p.kind !== 'Godot'
               ? 'Requires a Godot project'
               : m.id === 'connector' && !enabled(p, 'extension')
@@ -137,6 +158,7 @@ export function Plugins({ ctx }: { ctx: Context }) {
         Reset plugin settings
       </button>
       {error && <p role="alert">{error}</p>}
+      </div>
     </details>
   )
 }

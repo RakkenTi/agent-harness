@@ -1,9 +1,11 @@
 pub(crate) mod assistance;
 mod assignments;
 pub(crate) mod dependency;
+pub(crate) mod plugin_setup;
 pub(crate) mod provider;
 pub(crate) mod regression;
 pub(crate) mod repair;
+pub(crate) mod roblox_team;
 pub(crate) mod routing;
 use crate::{
     integration::{overlap, path_key as key},
@@ -70,6 +72,9 @@ pub fn checkpoint(tx: &Tx, r: &Value) -> Result<()> {
     tx.put("plans",&json!({"id":id(),"run":r["id"],"project":r["project"],"chat":r["chat"],"at":now(),"revision":r["revision"],"objective":r["objective"],"runChecks":r["runChecks"],"constraints":r["corrections"],"tasks":graph.iter().map(|t|json!({"id":t["id"],"revision":t["revision"],"role":role(t),"number":t["number"],"team":t["team"],"specialty":t["specialty"],"paths":t["paths"],"objective":t["objective"],"assignmentSince":t["assignmentSince"],"criteria":t["criteria"],"outputs":t["outputs"],"outputChecks":t["outputChecks"],"dependencies":t["dependencies"],"astra":t["astra"],"resolvedMode":t["resolvedMode"],"modeReason":t["modeReason"],"guidance":t["guidance"],"provider":t["provider"]})).collect::<Vec<_>>()}))
 }
 pub fn build(tx: &Tx, run: &Value, work: &[Assignment], parent: Option<&Value>) -> Result<()> {
+    if roblox_team::active(run) {
+        roblox_team::validate_assignments(work)?;
+    }
     let inputs = assignments::validate(work)?;
     // Retrying a retained assignment updates its existing task. Publishing
     // another graph would duplicate the workers and the acceptance pipeline.
@@ -444,6 +449,11 @@ fn assign_all(tx: &Tx, run: &mut Value, opts: &Options) -> Result<()> {
     let objective = s(run, "objective").to_owned();
     let lower = objective.to_lowercase();
     let count = routing::assign(tx, run, opts, &lower)?;
+    if opts.roblox_team {
+        let editing = opts.access == "write";
+        run["editing"] = json!(editing);
+        return roblox_team::schedule(tx, run, editing);
+    }
     if objective == "/compact" {
         let mut job = task(run, "compact", 0, vec![]);
         let previous = crate::context::continuation::for_compaction(tx, &job, run)?;
@@ -538,6 +548,9 @@ fn assign_all(tx: &Tx, run: &mut Value, opts: &Options) -> Result<()> {
     Ok(())
 }
 pub(crate) fn validate_options(opts: &Options) -> Result<()> {
+    if opts.roblox_team {
+        roblox_team::validate(opts)?;
+    }
     if let Some(provider) = &opts.provider {
         provider.validate()?;
     }
@@ -576,6 +589,19 @@ pub(crate) fn validate_options(opts: &Options) -> Result<()> {
 
 pub fn enqueue(tx: &Tx, run: &Value, opts: &Options) -> Result<()> {
     validate_options(opts)?;
+    if opts.roblox_team {
+        let project = tx.get("projects", s(run, "project"))?;
+        ensure!(
+            roblox_team::active(run) && !yes(run, "background") && run["side"].is_null()
+                && run["reverse"].is_null() && s(run, "objective").trim() != "/compact",
+            "Choose the Roblox team for a new main chat request."
+        );
+        let policy = crate::policy::Policy::load(tx, &project, None)?;
+        roblox_team::require(tx, &project, run, &policy)?;
+        if opts.access == "write" {
+            policy.require(crate::policy::Operation::IsolatedEdit, false)?;
+        }
+    }
     if let Some(provider) = &opts.provider {
         provider.require_current(&tx.0)?;
     }
@@ -980,7 +1006,11 @@ pub(crate) fn require_worker(tx: &Tx, project: &Value, run: &Value, task: &Value
     } else {
         Operation::Read
     };
-    Policy::load(tx, project, Some(task))?.require(op, false)?;
+    let policy = Policy::load(tx, project, Some(task))?;
+    policy.require(op, false)?;
+    if roblox_team::active(run) {
+        roblox_team::require(tx, project, run, &policy)?;
+    }
     if !run["connectorSource"].is_null() || !task["request"]["connectorSource"].is_null() {
         let access = crate::connector::reader_scope(tx, project, task)?;
         ensure!(

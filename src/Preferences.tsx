@@ -17,7 +17,7 @@ const permissions = {
   publish: 'Release publishing',
   announce: 'Announcements',
 }
-export function PreferencesPanel({ ctx, task }: { ctx: Context; task?: Task }) {
+export function PreferencesPanel({ ctx, task, page }: { ctx: Context; task?: Task; page?: boolean }) {
   const [area, select] = useState('global')
   const [error, report] = useState('')
   const [pending, set] = useState(false)
@@ -49,7 +49,7 @@ export function PreferencesPanel({ ctx, task }: { ctx: Context; task?: Task }) {
     </option>
   ))
   return (
-    <details>
+    <details data-page={page} open={page}>
       <summary>{task ? 'Task settings' : 'Workers and context'}</summary>
       {error && (
         <p className="warning" role="alert">

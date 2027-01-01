@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { Box, Boxes, Gamepad2, Library, Clapperboard, AudioLines } from 'lucide-react'
 import type { CompanionStatus } from './CompanionRecovery'
 import './plugin-installers.css'
 
+const icons = { blender: Box, godot: Gamepad2, studio: Clapperboard, wiki: Library, voice: AudioLines, mesh: Boxes }
 const tools = [
   ['desktop_tools', 'blender', 'Set up Blender', 'Inspect, install or remove the editor add-on. Enable it in Blender.'],
   ['desktop_tools', 'godot', 'Set up Godot', 'Review a project and install the editor add-on. Enable it in Godot.'],
@@ -13,7 +15,7 @@ const tools = [
 ] as const
 
 export function PluginInstallers({ portable = false }: { portable?: boolean }) {
-  const [kits, setKits] = useState<CompanionStatus>()
+  const [kits, setKits] = useState<CompanionStatus & { disabledRoutes?: string[] }>()
   const [busy, setBusy] = useState(false)
   const [badKit, kitError] = useState('')
   const [problem, report] = useState('')
@@ -57,8 +59,11 @@ export function PluginInstallers({ portable = false }: { portable?: boolean }) {
   const ready = kits?.workspace === 'ready' && kits.tools === 'ready'
   const removed = kits?.workspace === 'removed' || kits?.tools === 'removed'
   const damaged = [kits?.workspace, kits?.tools].some((value) => value === 'changed' || value === 'conflict')
+  const heldCount = portable ? kits?.disabledRoutes?.length ?? 0 : 0
   const status = !kits ? 'Checking packages…' : damaged ? 'Review the existing folders' :
-    removed ? 'Removed from use' : ready ? 'Creative tools installed' : 'Available locally'
+    removed ? 'Removed from use' : !ready ? 'Files missing' : kits.disabled ? 'Creative tools disabled' :
+      heldCount ? (tools.length - heldCount) + ' of ' + tools.length + ' tools enabled' :
+        kits.runtime ? 'Creative tools ready' : 'Browser tools ready'
   const action = (label: string, task: string) =>
     <button type="button" disabled={busy} onClick={() => void run('manage_companions', { action: task })}>{label}</button>
   return (
@@ -67,26 +72,29 @@ export function PluginInstallers({ portable = false }: { portable?: boolean }) {
         <div className="row"><strong>Creative tools</strong><small role="status">{badKit ? 'Check failed' : status}</small></div>
         {badKit && <p role="alert">{badKit}</p>}
         {kits && <>
-          <p>Install all six tools together for this account. Editor activation, account access and paid requests each need separate approval.</p>
+          <p>All six tools come with the app. Editor setup, account access and paid requests each need separate approval.</p>
           {damaged && <p role="alert">Keep a backup and move changed or duplicate tool folders aside before trying again.</p>}
           {!ready && !damaged && !removed && (
             <button type="button" disabled={busy} onClick={() => void run('restore_companions', { inspect: false })}>
-              Install creative tools
+              Repair creative tools
             </button>
           )}
           {removed && !damaged && action('Reinstate tools', 'reinstate')}
           {kits.disabled && <p>Launches are disabled. Reinstating or repairing files preserves this setting.</p>}
-          {ready && !kits.runtime && <p role="alert">{portable ? 'Check the system Python and Tk packages on Linux or reinstall the tools on macOS.' : 'Check the bundled helper or repair the installation.'} Studio and Game Wiki can still open in the browser.</p>}
-          <ul>{tools.map(([command, target, label, detail]) =>
+          {ready && !kits.runtime && !kits.disabled && <p role="alert">{portable ? 'Check the system Python and Tk packages on Linux or reinstall the tools on macOS.' : 'Check the bundled helper or repair the installation.'} Studio and Game Wiki can still open in the browser.</p>}
+          <ul>{tools.map(([command, target, label, detail]) => {
+            const Icon = icons[target]
+            const held = portable && kits.disabledRoutes?.includes(target)
+            return (
             <li key={label}>
               <button type="button"
-                disabled={!ready || busy || kits.disabled || (command === 'desktop_tools' && !kits.runtime)}
+                disabled={!ready || busy || kits.disabled || held || (command === 'desktop_tools' && !kits.runtime)}
                 onClick={() => void run(command, { inspect: false, target })}>
-                {label}
+                <Icon aria-hidden="true"/>{label}
               </button>
-              <small>{detail}</small>
+              <small>{held ? 'Disabled on this device. Ask to enable ' + label.replace(/^(Set up|Open) /, '') + ' in chat.' : detail}</small>
             </li>
-          )}</ul>
+          )})}</ul>
           {ready && <div className="package-actions">
             {kits.disabled ? action('Enable creative tools', 'enable') : action('Disable creative tools', 'disable')}
             {action('Remove creative tools…', 'remove')}

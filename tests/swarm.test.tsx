@@ -5,6 +5,7 @@ import Activity from '../src/Activity'
 import type { Context } from '../src/App'
 import { frame, clusters, positions, type Step } from '../src/swarm'
 import { swarmAccounting } from '../src/SwarmCosts'
+import { workSummary } from '../src/usage'
 import { formatTime, type Attempt } from '../src/model'
 import { invoke } from '@tauri-apps/api/core'
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
@@ -58,6 +59,29 @@ function fixture(count = 3) {
     },
   } as unknown as Context
 }
+it('identifies the local scheduler separately from a single blocked model worker', () => {
+  const ctx = fixture(1)
+  const run = ctx.state.runs[0]
+  Object.assign(run, { mode:'solo', status:'blocked', reason:'Sign-in needed' })
+  Object.assign(ctx.state.tasks[0], {role:'planner',specialty:'',number:0,status:'blocked'})
+  ctx.state.attempts=[{id:'read',task:'t0',role:'planner',run:'r',status:'blocked',at:105,
+    usage:{total_tokens:80}} as Attempt]
+  render(<Activity ctx={ctx}/>)
+  expect(screen.getByRole('button',{name:'Local scheduler · blocked · No model'})).toBeTruthy()
+  expect(screen.getByText('1 model worker')).toBeTruthy()
+  expect(screen.getByRole('button',{name:/^Planner · blocked/})).toBeTruthy()
+})
+it('separates repeated model attempts, local operations and requests with no receipt',()=>{
+  const rows = [
+    {id:'a',task:'one',role:'planner',thread:'turn'},
+    {id:'b',task:'one',role:'planner',usage:{total_tokens:90}},
+    {id:'c',task:'two',role:'coordinator'},
+    {id:'d',task:'three',role:'implementer',localStep:true},
+    {id:'e',task:'four',role:'assistant',model:'native'},
+  ] as Attempt[]
+  expect(workSummary([...rows,rows[0]])).toBe('1 model worker · 2 model attempts · 2 local steps · 1 unconfirmed attempt')
+})
+
 it('selects a worker, identifies the prerequisite and lets the user steer the correct worker', () => {
   const ctx = fixture()
   render(<Activity ctx={ctx} />)

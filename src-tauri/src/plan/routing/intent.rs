@@ -34,6 +34,9 @@ pub(super) fn inspect(lower: &str) -> Intent {
         r"^(?:who|what|when|where|why|how|which|whose|is|are|was|were|does|did|do|has|have|can|could|would|will|should|may|am)\b"
     ).unwrap()
     });
+    static LOOKUP: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(?:look up|pull up|fetch|retrieve|get|give me|bring up|read)\s+(?:(?:my|our|assigned|the|me|a|an|all|available|current|pending|open|latest|active|project|linked|connector|next|list of|to do)\s+)*(?:tasks?|work items?|queue|assignments?|to-?dos?)\b").unwrap()
+    });
     static CHANGE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
         r"^(?:fix|repair|change|modify|edit|implement|make|create|build|add|remove|delete|move|replace|rename|rework|rewrite|write|patch|apply|generate|save|export|update|upgrade|improve|optimi[sz]e|install|run|execute|test|deploy|publish|release|integrate|refactor|migrate|design|draw|paint|model|animate|render|produce|correct|resolve|address|commit|push|open|launch|set up|configure|enable|disable|do it|go ahead|proceed)\b"
@@ -149,7 +152,7 @@ pub(super) fn inspect(lower: &str) -> Intent {
                 action.as_ref()
             };
             let produces = CHANGE.is_match(instruction);
-            let inspects = QUERY.is_match(instruction);
+            let inspects = QUERY.is_match(instruction) || LOOKUP.is_match(instruction);
             change |= produces;
             query |= inspects;
             result.jobs += usize::from(produces || inspects);

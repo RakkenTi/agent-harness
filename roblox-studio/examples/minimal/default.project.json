@@ -1,0 +1,40 @@
+{
+  "name": "Beacon Walk",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$ignoreUnknownInstances": true,
+      "Deck": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Size": [44, 1, 62],
+          "CFrame": [0, -0.5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Color": [0.10, 0.17, 0.26]
+        }
+      },
+      "Start": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Neutral": true,
+          "Duration": 0,
+          "Size": [8, 0.4, 8],
+          "CFrame": [0, 0.2, 23, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+          "Color": [0.68, 0.76, 0.87]
+        }
+      }
+    },
+    "ReplicatedStorage": {
+      "Trail": { "$path": "src/Trail" }
+    },
+    "ServerScriptService": {
+      "Beacons": { "$path": "src/Beacons.server.luau" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Guide": { "$path": "src/Guide.client.luau" }
+      }
+    }
+  }
+}

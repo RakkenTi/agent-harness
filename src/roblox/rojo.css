@@ -1,0 +1,124 @@
+.rojo-workspace,
+.rojo-comparison,
+.rojo-edit-area,
+.rojo-field {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rojo-workspace > .rb-section + .rb-section {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.rojo-workspace :is(h4, p, pre) {
+  margin: 0;
+}
+.rojo-workspace :is(label, .rb-grid > *) {
+  min-width: 0;
+}
+.rojo-workspace :is(textarea, select, input) {
+  width: 100%;
+  min-width: 0;
+}
+.rojo-workspace :is(summary, button:enabled) {
+  cursor: pointer;
+}
+.rojo-workspace details[open] > summary {
+  margin-bottom: 0.55rem;
+}
+.rojo-workspace small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.rojo-workspace ul,
+.rojo-script-list {
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.rojo-workspace ul {
+  padding-left: 1.2rem;
+}
+.rojo-workspace li {
+  padding: 0.12rem 0;
+}
+.rojo-script-list button {
+  display: grid;
+  gap: 0.16rem;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  justify-items: start;
+  justify-content: stretch;
+  padding: 0.58rem 0.65rem;
+  margin-bottom: 0.25rem;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.rojo-script-list button:hover:enabled,
+.rojo-script-list button[aria-pressed='true'] {
+  border-color: var(--sky);
+  background: var(--nav);
+}
+.rojo-heading,
+.rojo-checkpoint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.rojo-checkpoint {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+.rojo-checkpoint > span {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.rojo-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.rojo-status.is-live {
+  color: var(--sky);
+}
+.rojo-edit-area :is(pre, textarea) {
+  display: block;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    0.84rem/1.55 Consolas,
+    ui-monospace,
+    monospace;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  padding: 0.7rem;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 28rem;
+  tab-size: 4;
+}
+.rojo-edit-area pre.rojo-before {
+  border-left: 3px solid var(--error);
+}
+.rojo-edit-area pre.rojo-after {
+  border-left: 3px solid var(--sky);
+}
+.rojo-edit-area textarea {
+  min-height: 10rem;
+  resize: vertical;
+}
+.rojo-edit-area:empty {
+  display: none;
+}

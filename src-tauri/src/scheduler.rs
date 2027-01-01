@@ -9,6 +9,7 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::atomic::Ordering, thread};
 mod budget;
+mod blocked;
 mod capacity;
 pub(crate) use capacity::Headroom;
 pub(crate) mod allowance;
@@ -392,6 +393,11 @@ impl Harness {
             if a["status"]!="working" { return Ok(()); }
             let mut result=result.clone();
             if let Ok(data)=result.as_mut() {
+                // A provider may have answered and settled before it reported
+                // a blocker. Keep the receipt even when there is no answer to publish.
+                if a["directSent"].is_i64() && data["directChargeMicros"].is_u64() {
+                    a["directChargeMicros"]=data["directChargeMicros"].clone();
+                }
                 if data["usage"].is_object() || a["thread"].is_string() {
                     codex::usage::record(&mut a,&data["usage"],data["usageStatus"]=="reset");
                     data["usage"]=a["usage"].clone();
@@ -428,6 +434,11 @@ impl Harness {
             let result=if committing{result}else{result.and_then(|data|{
                 plan::dependency::require(tx,&run)?;
                 crate::projects::sessions::require(tx,&run)?;
+                // Direct replies also cross this boundary, after metering and
+                // settlement. Never turn a reported blocker into a fallback call.
+                if routing::uses_model(j) && plan::role(&task) != "compact" {
+                    blocked::text(s(&data,"text"))?;
+                }
                 Ok(data)
             })};
             let stopping=self.0.stopping.load(Ordering::Acquire)&&!committing;
@@ -450,6 +461,8 @@ impl Harness {
                 tx.0.execute_batch("RELEASE assignment_graph")?;
                 outcome
             }else{result};
+            let blocker=result.as_ref().err()
+                .and_then(|e|e.downcast_ref::<blocked::Blocked>()).map(|e|e.kind);
             let (state,reason)=match s(&task,"status"){
                 "stopping" if !committing=>("cancelled","Cancelled. Retained partial output.".to_owned()),
                 "pausing" if !committing=>("paused","Paused at a checkpoint.".to_owned()),
@@ -471,6 +484,7 @@ impl Harness {
                         a.as_object_mut().context("Invalid attempt")?.extend(data.as_object().context("Invalid result")?.clone());
                         ("completed","Finished".to_owned())
                     }
+                    Err(e) if !committing && blocker.is_some()=>("blocked",e.to_string()),
                     Err(e) if !committing && e.is::<allowance::Wait>() && !run["hubSession"].is_string() && !task["worktree"].is_object()=>{
                         let wait=&e.downcast_ref::<allowance::Wait>().unwrap().0;
                         task["usageWait"]=wait.clone();
@@ -538,6 +552,10 @@ impl Harness {
                 }
             };
             task["committing"]=json!(false);
+            if state=="blocked" && let Some(kind)=blocker {
+                a["blockedKind"]=json!(kind);
+                task["blockedKind"]=json!(kind);
+            }
             if state=="completed"{task["retryCollection"]=Value::Null;task["usageWait"]=Value::Null;}
             a["status"]=json!(if yes(&a,"deferred"){"deferred"}else if state=="queued"{"failed"}else{state});
             a["reason"]=json!(reason);

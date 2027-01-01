@@ -1,5 +1,5 @@
-//! Carry an explicit installation across a successful Windows update. A profile
-//! record indicates intent only. All executable bytes come from the running app.
+//! Prepare bundled tools after successful startup. The private receipt keeps a
+//! later startup from silently undoing deletions. Only the app supplies bytes.
 use super::*;
 use crate::store::{Tx, hash};
 use semver::Version;
@@ -46,15 +46,29 @@ pub(super) fn record(tx: &Tx<'_>, base: &Path, kits: &[Kit<'_>; 2], version: &st
     tx.put(COLLECTION, &record)
 }
 
-fn migrate(h: &Harness, base: &Path, kits: &[Kit<'_>; 2], version: &str) -> Result<bool> {
-    let Some(raw) = h.write(|tx| {
-        if held(&tx.get("settings", "global")?) {
-            return Ok(None);
-        }
-        tx.find(COLLECTION, ID)
-    })?
-    else {
+pub(super) fn migrate(
+    h: &Harness,
+    base: &Path,
+    kits: &[Kit<'_>; 2],
+    version: &str,
+) -> Result<bool> {
+    let (blocked, record) = h.write(|tx| {
+        let settings = tx.get("settings", "global")?;
+        let blocked = held(&settings)
+            || ["pluginSafeMode", "maintenancePending"]
+                .iter()
+                .any(|key| settings.get(*key).is_some_and(|v| v != false));
+        Ok((blocked, tx.find(COLLECTION, ID)?))
+    })?;
+    if blocked {
         return Ok(false);
+    }
+    let Some(raw) = record else {
+        // New and legacy profiles get the same preflight as an explicit repair.
+        // Enroll an intact pair too, so its later removal stays visible.
+        let changed = recover(base, kits, false)?;
+        remember(h, base, kits, version)?;
+        return Ok(changed);
     };
     let old: Installation = serde_json::from_value(raw)?;
     let prior = [old.workspace.as_str(), old.tools.as_str()];
@@ -90,7 +104,7 @@ fn migrate(h: &Harness, base: &Path, kits: &[Kit<'_>; 2], version: &str) -> Resu
 /// Run after startup health has committed. Failure must leave the main app
 /// usable and the existing manual installation and recovery controls available.
 pub(crate) fn carry_forward(h: &Harness) {
-    if WORKSPACE.is_empty() || TOOLS.is_empty() {
+    if WORKSPACE.is_empty() || TOOLS.is_empty() || crate::update::check_id().is_some() {
         return;
     }
     let Ok(_permit) = ipc(h, false) else { return };
@@ -213,18 +227,17 @@ mod tests {
     }
 
     #[test]
-    fn private_opt_in_survives_restart_and_advances_only_the_changed_kits() -> Result<()> {
+    fn startup_prepares_both_kits_once_and_advances_only_the_changed_kits() -> Result<()> {
         with_kits(|old, next| {
             let profile = tempdir()?;
             let dir = tempdir()?;
             let base = dir.path();
             let h = Harness::open(profile.path())?;
-            assert!(!migrate(&h, base, &next, "1.0.3")?);
-            assert!(recover(base, &old, false)?);
-            // Even an intact legacy install is not evidence of a user choice.
-            assert!(!migrate(&h, base, &next, "1.0.3")?);
             let snapshot = h.snapshot()?;
-            remember(&h, base, &old, "1.0.2")?;
+            assert!(migrate(&h, base, &old, "1.0.2")?);
+            for kit in old {
+                assert_eq!(kit.status(base)?, Status::Ready);
+            }
             assert_eq!(h.snapshot()?, snapshot);
             drop(h);
             let h = Harness::open(profile.path())?;
@@ -239,6 +252,49 @@ mod tests {
             for kit in old.into_iter().chain(next) {
                 assert_eq!(kit.status(base)?, Status::Ready);
             }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn startup_respects_holds_conflicts_and_missing_files_after_enrollment() -> Result<()> {
+        with_kits(|old, next| {
+            let (profile, dir) = (tempdir()?, tempdir()?);
+            let base = dir.path();
+            let h = Harness::open(profile.path())?;
+            for key in [
+                "pluginSafeMode",
+                "maintenancePending",
+                "bundledToolsDisabled",
+            ] {
+                for value in [true, false] {
+                    h.write(|tx| {
+                        let mut global = tx.get("settings", "global")?;
+                        global[key] = serde_json::json!(value);
+                        tx.put("settings", &global)
+                    })?;
+                    if value {
+                        assert!(!migrate(&h, base, &old, "1.0.2")?);
+                        assert_eq!(old[0].status(base)?, Status::Missing);
+                        assert!(h.write(|tx| tx.find(COLLECTION, ID))?.is_none());
+                    }
+                }
+            }
+            old[1].install(base)?;
+            let notes = old[1].folder(base)?.join("notes");
+            fs::write(&notes, b"keep")?;
+            assert!(migrate(&h, base, &old, "1.0.2").is_err());
+            assert_eq!(fs::read(&notes)?, b"keep");
+            assert_eq!(old[0].status(base)?, Status::Missing);
+            fs::remove_file(notes)?;
+            old[0].install(base)?;
+            assert!(!migrate(&h, base, &old, "1.0.2")?);
+            assert!(h.write(|tx| tx.find(COLLECTION, ID))?.is_some());
+            fs::rename(old[1].folder(base)?, base.join("set-aside"))?;
+            assert!(!migrate(&h, base, &old, "1.0.3")?);
+            assert!(migrate(&h, base, &next, "1.0.3").is_err());
+            assert_eq!(old[1].status(base)?, Status::Missing);
+            assert_eq!(next[1].status(base)?, Status::Missing);
             Ok(())
         })
     }

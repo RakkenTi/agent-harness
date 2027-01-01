@@ -41,7 +41,7 @@ it('manages only on disclosure, stops launches, preserves edits and separates re
   const cue = screen.getByLabelText('Audio cue') as HTMLTextAreaElement
   fireEvent.change(cue, { target: { value: 'Local test' } })
   fireEvent.click(screen.getByText(manager))
-  await screen.findByText(/Python runtime verified/)
+  await screen.findByText(/Desktop runtime verified/)
   fireEvent.click(button('Disable both'))
   await screen.findByText('Enable both')
   fireEvent.click(screen.getByText('Browser shortcuts'))
@@ -116,8 +116,8 @@ it('retries failed inspections without guessing and never offers overwrites or c
   await screen.findByText(/Inspection unavailable/)
   expect(screen.queryByText('Disable both')).toBeNull()
   fireEvent.click(button('Retry inspection'))
-  await screen.findByText(/Python runtime unavailable/)
-  expect(screen.getByText(/Restoring tool folders won’t replace Python/)).toBeTruthy()
+  await screen.findByText(/Desktop runtime unavailable/)
+  expect(screen.getByText(/verified helper included with this app/)).toBeTruthy()
   expect(button('Open creative workspace').disabled).toBe(false)
   expect(button('Open desktop tools').disabled).toBe(true)
   for (const state of ['changed', 'conflict']) {

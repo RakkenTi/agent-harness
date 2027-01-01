@@ -1,6 +1,7 @@
 mod bridge;
 mod coordination;
 mod delivery;
+pub(crate) mod lookup;
 mod sync;
 use crate::{
     Harness, plan,
@@ -231,10 +232,10 @@ pub(crate) fn reader_scope(tx: &Tx, project: &Value, task: &Value) -> Result<Val
 // A saved reply is available to its owner locally even if its source no
 // longer permits automatic reuse in a model request.
 pub(crate) fn may_reuse(row: &Value, access: &Value) -> bool {
-    row["connectorSource"].is_null()
+    !yes(row,"connectorLookup") && (row["connectorSource"].is_null()
         || (access[1] == true
             && row["connectorSource"].is_string()
-            && row["connectorSource"] == access[0])
+            && row["connectorSource"] == access[0]))
 }
 
 pub(crate) fn worker_sources(
@@ -344,6 +345,7 @@ impl Harness {
                 if let Some(mut previous)=tx.find("approvals",s(&current,"connectorGrant"))?{
                     previous["status"]=json!("revoked");tx.put("approvals",&previous)?;
                 }
+                lookup::clear(tx,&mut current)?;
                 sync::refresh_inputs(tx,project,true)?;
                 current["connectorGrant"]=json!(request);current["connector"]=json!(a.enabled);current["connectorIdentity"]=json!(identity);current["connectorRevision"]=json!(a.version+1);
                 current["connectorInterval"]=json!(a.interval);current["applyWriting"]=json!(a.enabled&&a.apply_writing);current["syncWriting"]=json!(a.enabled&&a.sync);current["feedback"]=json!(a.enabled&&a.notify);

@@ -19,7 +19,7 @@ const policy = {
   toolUpdates: 'Update managed tools automatically',
 }
 
-export function ToolSetup({ ctx }: { ctx: Context }) {
+export function ToolSetup({ ctx, page }: { ctx: Context; page?: boolean }) {
   const { cap, project } = ctx
   const [area, select] = useState('global')
   const [pending, busy] = useState('')
@@ -47,7 +47,7 @@ export function ToolSetup({ ctx }: { ctx: Context }) {
     })
   }
   return (
-    <details>
+    <details data-page={page} open={page}>
       <summary>
         Development tools <small>{project.name}</small>
       </summary>

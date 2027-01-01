@@ -1,11 +1,10 @@
-import { available, Plugins } from "./Plugins";
+import { available } from "./Plugins";
+import { Settings, WorkspaceTools } from "./Settings";
 import { UsageSummary } from "./UsageSummary";
 import { BatchUsage } from "./Budget";
-import { Updates } from "./Updates";
-import { ToolSetup } from "./ToolSetup";
-import { lazy, Suspense } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { CircleCheck, RotateCw, Folder, Power } from "lucide-react";
+
+import { lazy, Suspense, useState } from "react";
+import { CircleCheck, Folder } from "lucide-react";
 const SideChat = lazy(() =>
   import("./SideChat").then((m) => ({ default: m.SideChat })),
 );
@@ -18,7 +17,7 @@ const MemoryPanel = lazy(() =>
 import { PanelTools, Presets } from "./Layout";
 import { RewindPanel } from "./History";
 import { Commands } from "./Commands";
-import { PreferencesPanel } from "./Preferences";
+
 import { Dialog } from "./ui";
 import { Projects } from "./References";
 import { formatTime } from "./model";
@@ -37,8 +36,9 @@ const Library = lazy(() => import("./Library").then((m) => ({ default: m.Library
 const Decisions = lazy(() =>
   import("./Decisions").then((m) => ({ default: m.Decisions })),
 );
-import { Storage } from "./Storage";
+
 const Game = lazy(() => import("./Game").then((m) => ({ default: m.Game })));
+const Roblox = lazy(() => import("./roblox/RobloxPanel"));
 const ReviewPanel = lazy(() => import("./Review"));
 const TerminalPanel = lazy(() => import("./Terminal"));
 import { displayCredits, standard, summarize, estimate, localStep, directBilling, tokenSplit } from "./usage";
@@ -54,6 +54,9 @@ export const panels: Record<string, string> = {
   knowledge: "Project knowledge",
   hub: "Harness Hub",
   providers: "Model providers",
+  roblox: "Roblox Studio",
+  "roblox-cloud": "Roblox Studio",
+  "roblox-rojo": "Roblox Studio",
   game: "Godot playtest",
   evidence: "Captures",
   commands: "Commands",
@@ -61,6 +64,8 @@ export const panels: Record<string, string> = {
   projects: "Projects",
   tools: "Workspace tools",
   settings: "Settings",
+  plugins: "Settings",
+  "tool-setup": "Settings",
   activity: "Activity",
   history: "History",
   side: "Side chat",
@@ -85,7 +90,10 @@ export function Panel({
   embedded?: boolean;
   onNotesOpened?: () => void;
 }) {
-  const { panel, state, scope, cap, project } = ctx;
+  const { panel, state, scope, project } = ctx;
+  const settings = ["settings", "plugins", "tool-setup"].includes(name);
+  const roblox = ["roblox", "roblox-cloud", "roblox-rojo"].includes(name);
+  const [dirty, markDirty] = useState(false);
   const focus = embedded ? undefined : ctx.selection?.run;
   const attempts =
     name === "usage"
@@ -110,6 +118,9 @@ export function Panel({
       {["game", "evidence"].includes(name) && (
         <Game key={project.id + name} ctx={ctx} gallery={name === "evidence"} />
       )}
+      {roblox && <Roblox ctx={ctx} onDirty={markDirty}
+        key={JSON.stringify([project.id, project.permission, project.folderId, project.preferencesRevision, project.trusted])}
+        initial={name === 'roblox-cloud' ? 'cloud' : name === 'roblox-rojo' ? 'rojo' : 'session'}/>}
       {name === "publish" && <Publish ctx={ctx} key={project.id} />}
       {name === "background" && <Background ctx={ctx} key={project.id} />}
       {name === "connector" && <Connector key={project.id} ctx={ctx} />}
@@ -121,73 +132,9 @@ export function Panel({
       {name === "decisions" && <Decisions key={project.id} ctx={ctx} />}
       {name === "commands" && <Commands ctx={ctx} />}
       {name === "layout" && <Presets ctx={ctx} />}
-      {name === "tools" && (
-        <div className="menu-list">
-          {Object.entries(panels)
-            .filter(([k]) => k !== "tools" && available(project, k))
-            .map(([k, title]) => (
-              <button key={k} onClick={() => panel(k)}>
-                {title}
-              </button>
-            ))}
-        </div>
-      )}
-      {name === "settings" && (
-        <>
-          <h3>Workspace</h3>
-          <div className="row">
-            <span>Agent Harness</span>
-            <button onClick={() => invoke("quit")}>
-              <Power />
-              Quit
-            </button>
-          </div>
-          <p>Closing the window keeps work running in the tray.</p>
-          <Updates ctx={ctx} onNotesOpened={onNotesOpened} />
-          <Plugins ctx={ctx} />
-          <PreferencesPanel ctx={ctx} />
-          <button onClick={() => panel("background")}>
-            Background work and usage limits
-          </button>
-          <Storage ctx={ctx} />
-          <h3>Access</h3>
-          <div className="access-actions">
-            <button onClick={() => panel("projects")}>
-              Projects and trust
-            </button>
-            {available(project, "connector") && (
-              <button onClick={() => panel("connector")}>Connector connection</button>
-            )}
-          </div>
-          <Suspense fallback={<p>Checking Windows helper…</p>}>
-            <Machine key={project.id + ":" + project.permission} ctx={ctx} />
-          </Suspense>
-          <h3>Runtime</h3>
-          <div className="row">
-            <span>
-              {cap?.authenticated
-                ? "Signed in to Codex"
-                : cap
-                  ? "Sign in with Codex to continue"
-                  : "Checking Codex…"}
-            </span>
-            <button onClick={ctx.probe}>
-              <RotateCw />
-              Check again
-            </button>
-          </div>
-          {cap && (
-            <>
-              <p>GPT-6.3 Astra · Standard at Medium or higher</p>
-              <p>
-                Native Persistent ·{" "}
-                {cap.persistent ? "Available" : "Unavailable in this runtime"}
-              </p>
-            </>
-          )}
-          <ToolSetup ctx={ctx} key={project.id} />
-        </>
-      )}
+      {name === "tools" && <WorkspaceTools ctx={ctx} panels={panels} />}
+      {settings && <Settings ctx={ctx} onNotesOpened={onNotesOpened}
+        initial={name === "plugins" ? "plugins" : name === "tool-setup" ? "tools" : "general"} />}
       {name === "undo" && (
         <RewindPanel ctx={ctx} initial={ctx.selection?.message} />
       )}
@@ -376,11 +323,15 @@ export function Panel({
   ) : (
     <Dialog
       title={panels[name] ?? name}
-      onClose={() => panel("")}
+      onClose={() => {
+        if (!roblox || !dirty || window.confirm("Discard the unsaved script draft and close Roblox Studio controls?")) panel("")
+      }}
       tools={
         <PanelTools name={name} layout={ctx.layout} close={() => panel("")} />
       }
-      wide={[
+      className={settings ? "settings-window" : roblox ? "roblox-window" : "workspace-window"}
+      wide={settings || roblox || [
+        "projects", "layout", "commands", "storage", "usage", "tools", "library", "providers", "hub", "decisions", "knowledge", "connector", "board", "memory", "roblox", "settings",
         "publish",
         "background",
         "activity",

@@ -93,7 +93,7 @@ impl Harness {
         }
         let outcome = if !active || stop.load(Ordering::Acquire) {
             supervisor::Outcome::Stopped
-        } else if result.is_ok() {
+        } else if result.as_ref().is_ok_and(|data| blocked::text(s(data, "text")).is_ok()) {
             supervisor::Outcome::Review
         } else {
             supervisor::Outcome::Failed
@@ -124,6 +124,12 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn desktop_claim_is_consumed_once_and_rejects_unapproved_or_broader_work() -> Result<()> {
+    check_handoff("Local-only answer", "completed", "review")?;
+    check_handoff("BLOCKED: Connection unavailable.", "blocked", "failed")
+}
+
+#[cfg(test)]
+fn check_handoff(reply: &str, expected_status: &str, expected_event: &str) -> Result<()> {
     use crate::{Request, hub::supervisor::fixture};
     let dir = tempfile::tempdir()?;
     let h = Harness::open(&dir.path().join("test"))?;
@@ -156,19 +162,19 @@ fn desktop_claim_is_consumed_once_and_rejects_unapproved_or_broader_work() -> Re
         |j| {
             h.progress(j, Progress::Poll)?;
             assert!(h.write(|tx| eligible(tx, &j.run, &j.task)).is_err());
-            Ok(json!({"text":"Local-only answer"}))
+            Ok(json!({"text":reply}))
         },
         |root, key, fence, stop| fixture::start(root, key, fence, stop, send),
     )?;
-    assert_eq!(output["text"], "Local-only answer");
+    assert_eq!(output["text"], reply);
     h.finish(&job, Ok(output))?;
     assert_eq!(
         h.write(|tx| tx.get("runs", s(&job.run, "id")))?["status"],
-        "completed"
+        expected_status
     );
     assert_eq!(
         read.recv_timeout(std::time::Duration::from_secs(1))?,
-        "review"
+        expected_event
     );
     assert!(!crate::hub::lease_valid(h.profile(), &work, 3));
     assert!(h.perform_supervised(&job).is_err());

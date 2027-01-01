@@ -191,6 +191,9 @@ pub fn add(tx: &Tx, root: &str, profile: &Path) -> Result<Value> {
     let mut p = json!({"id":id(),"name":name,"root":path,"folderId":folder_id,"trusted":false,"permission":1,"at":now(),"kind":kind,"git":path.join(".git").exists(),"indexing":true,"group":""});
     if crate::policy::Policy::load(tx, &p, None)?.require(crate::policy::Operation::Read, true).is_ok() {
         p["extensionMatch"] = json!(crate::plugins::extension_files(&path));
+        if kind != "Godot" && crate::roblox::detect(&path) {
+            p["kind"] = json!("Roblox");
+        }
     }
     tx.put("projects", &p)?;
     Ok(p["id"].clone())
@@ -476,6 +479,7 @@ impl Harness {
         }
         flush(&mut batch)?;
         let extension = crate::plugins::extension_files(&root);
+        let roblox = p["kind"] != "Godot" && !yes(&p, "personal") && crate::roblox::detect(&root);
         self.write(|tx| {
             for key in old.keys().filter(|k| !found.contains(*k)) {
                 tx.0.execute(
@@ -485,6 +489,11 @@ impl Harness {
             }
             let mut p = tx.get("projects", project)?;
             p["extensionMatch"] = json!(extension);
+            if roblox && p["kind"] != "Godot" {
+                p["kind"] = json!("Roblox");
+            } else if !roblox && p["kind"] == "Roblox" {
+                p["kind"] = json!(if root.join("Cargo.toml").exists() {"Rust"} else if root.join("package.json").exists() {"Node"} else {"Folder"});
+            }
             p["git"] = json!(root.join(".git").exists());
             p["files"] = json!(found.len());
             p["indexing"] = json!(false);

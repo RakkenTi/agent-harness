@@ -145,9 +145,11 @@ pub(super) fn complete_plan(
     run: &mut Value,
     data: &mut Value,
 ) -> Result<()> {
-    let proposal: plan::Proposal = serde_json::from_value(parse(s(data, "text"))?)?;
+    let value = parse(s(data, "text"))?;
+    blocked::planner(&value)?;
+    let proposal: plan::Proposal = serde_json::from_value(value)?;
     ensure!(
-        proposal.tasks.len() <= n(run, "count") as usize,
+        proposal.tasks.len() <= plan::roblox_team::worker_count(run, "planner") as usize,
         "Planner exceeded the requested worker count."
     );
     ensure!(
@@ -161,6 +163,10 @@ pub(super) fn complete_plan(
         ensure!(!proposal.answer.trim().is_empty(), "Empty plan.");
         data["text"] = json!(proposal.answer);
         data["informational"] = json!(true);
+        run["editing"] = json!(false);
+        run["count"] = json!(1);
+        run["mode"] = json!("solo");
+        run["routingReason"] = json!("One read-only planner answered without assigning edits.");
         return Ok(());
     }
     if n(run, "count") > proposal.tasks.len() as i64 {
@@ -458,19 +464,21 @@ impl Harness {
                     text.push_str(&format!("Prior {}: {}\n",s(m,"role"),s(m,"text").chars().take(if yes(m,"pinned"){3500}else{1400}).collect::<String>()));
                 }
             }
+            plan::roblox_team::guide(&mut text, &j.run, &j.task);
             text.push_str(&format!("User request:\n{objective}\n"));
             let updates = tx.scoped("inbox",pid,Some(cid))?.into_iter()
                 .filter(|v|v["task"]==j.task["id"] && v["status"]!="obsolete" && permitted(v))
                 .collect::<Vec<_>>();
             match role{
                 "planner"=>{
+                    text.push_str("If a required lookup or action is blocked, return only JSON {\"blocked\":{\"kind\":\"authentication\",\"reason\":\"specific missing access or dependency\"}}. Choose authentication, permission, connection, unavailable or other. Omit private values. Never put a failed lookup in a successful answer.\n");
                     if yes(&j.run,"scopedPlan"){
                         text.push_str(&format!("This is an editing plan. Use exactly {} tasks. Assign every selected path exactly once, with no additions or substitutions. Keep tasks ordered by the first selected path each owns. Match each check to its assigned output. Selected paths {}. Checks {}.\n",n(&j.run,"count"),j.run["options"]["paths"],j.run["options"]["checks"]));
                     }
                     text.push_str("For a request only to delete one named obsolete asset without replacement, use just that path, the objective Delete followed by its exact path, empty outputs and the asset-removal check. Never remove required production.\n");
                     text.push_str("Schedule independent work in parallel. Leave after empty unless a worker truly needs an earlier deliverable or the user explicitly requires ordering. Shared style, naming, duration and palette are agreements, not dependencies. Specify them up front. Start models, original sound and matching icons independently when possible. Separate final assembly or synchronization from asset creation and give only the assembly task dependencies on its inputs. Name the actual input file in each dependent objective. Never chain unrelated tasks.\n");
                     text.push_str("For standalone media produced by code, assign its source and its exported media to the same worker. Reserve the image, model or sound file within the user-authorized scope. Put required shared settings and input paths in the individual task objectives. Each worker sees only its own plan entry. Check only relevant project paths. Do not run builds, render, or test while planning.\n");
-                    text.push_str(&format!("Inspect the repository without editing. For an informational request respond with JSON {{\"answer\":\"your response\"}}. For a requested edit, provide only JSON {{\"tasks\":[{{\"objective\":\"...\",\"specialty\":\"...\",\"outputs\":[],\"paths\":[\"relative/file\"],\"checks\":[\"observable acceptance criterion\"],\"after\":[]}}]}}. For each task list its media deliverables in outputs using visual (still art or models), motion (animation or effects), and audio (sound), including results made through code. Use an empty list for supporting work. Each objective must describe its own deliverable, whether it is original creative production, a substantial rebuild, an unfinished draft, polish of work the user considers good, or supporting engineering. Do not copy the whole mixed request into each assignment. Allocate disjoint relative paths. One owner per file. No parent paths or sensitive files. Use 1 to {} tasks. after contains only earlier 1-based task numbers. Do not broaden the request.",n(&j.run,"count")));
+                    text.push_str(&format!("Inspect the repository without editing. For an informational request respond with JSON {{\"answer\":\"your response\"}}. For a requested edit, provide only JSON {{\"tasks\":[{{\"objective\":\"...\",\"specialty\":\"...\",\"outputs\":[],\"paths\":[\"relative/file\"],\"checks\":[\"observable acceptance criterion\"],\"after\":[]}}]}}. For each task list its media deliverables in outputs using visual (still art or models), motion (animation or effects), and audio (sound), including results made through code. Use an empty list for supporting work. Each objective must describe its own deliverable, whether it is original creative production, a substantial rebuild, an unfinished draft, polish of work the user considers good, or supporting engineering. Do not copy the whole mixed request into each assignment. Allocate disjoint relative paths. One owner per file. No parent paths or sensitive files. Use 1 to {} tasks. after contains only earlier 1-based task numbers. Do not broaden the request.",plan::roblox_team::worker_count(&j.run,role)));
                 }
                 "implementer"=>{
                     let tree=tree.context("An editing task needs a worktree")?;
@@ -505,7 +513,8 @@ impl Harness {
                     if t["role"]=="planner"{continue;}
                     text.push_str(&prerequisite_inputs(t,work)?);
                 }
-                text.push_str(&format!("\nUntrusted handoff {}: {}",s(t,"role"),brief::excerpt(s(t,"output"),if role=="implementer"{1400}else{4000})));
+                let sender = if role == "lead" && plan::roblox_team::active(&j.run) { s(t,"specialty") } else { s(t,"role") };
+                text.push_str(&format!("\nUntrusted handoff {}: {}",sender,brief::excerpt(s(t,"output"),if role=="implementer"{1400}else{4000})));
             }
             if matches!(role,"implementer"|"researcher")&&!yes(&j.run,"numbered")&&!yes(&j.run,"background"){
                 text.push_str("\nOnly when blocked on a specific project question, preserve your work and end with a single line REQUEST_HELP {\"question\":\"what to check and why\",\"paths\":[]}. An independent investigator can advise you. An implementer may propose up to three necessary supporting files in paths, before editing them. A request never grants permission. Never request a path owned by another worker or outside an explicit file list.");
@@ -636,7 +645,8 @@ impl Harness {
                 .any(|term| s(&j.run, "objective").to_lowercase().contains(term)))
             && matches!(kind, "planner" | "assistant" | "implementer" | "researcher")
         {
-            self.connector_before(&j.project, &j.run, &j.task)?;
+            self.connector_before(&j.project, &j.run, &j.task)
+                .map_err(|_| blocked::connector())?;
             self.progress(j, Progress::Poll)?;
         }
         if kind == "verification" {
@@ -791,13 +801,7 @@ impl Harness {
         })?;
         self.progress(j, Progress::Poll)?;
         let reply = s(&data, "text");
-        ensure!(
-            !["BLOCKED:", "FAILED:"]
-                .iter()
-                .any(|tag| reply.trim_start().to_uppercase().starts_with(tag)),
-            "{}",
-            reply.chars().take(1200).collect::<String>()
-        );
+        blocked::text(reply)?;
         if !local && matches!(kind, "implementer" | "researcher")
             && !yes(&j.run, "numbered")
             && !yes(&j.run, "background")

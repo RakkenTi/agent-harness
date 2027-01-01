@@ -38,7 +38,10 @@ import { ComposerProviders } from './Providers'
 import { StrategyPicker } from './StrategyPicker'
 import { Tool } from './ui'
 import { RouteStatus, useRoutePreview } from './RouteStatus'
-import type { Run } from './model'
+import { teamSize, useComposerTeam } from './roblox/team'
+import { usePluginSetup } from './PluginSetup'
+import { pluginSetupIntent } from './pluginSetupIntent'
+import type { Project, Run } from './model'
 
 export type Choice = {
   label: string
@@ -111,8 +114,10 @@ type Props = {
   busy: boolean
   stop: () => void
   trusted: boolean
+  robloxEnabled?: boolean
   projectRoot?: string
   projectId?: string
+  pluginProject?: Project
   projectName?: string
   openProjects?: () => void
   currentRun?: Run
@@ -138,8 +143,10 @@ export function Composer({
   busy,
   stop,
   trusted,
+  robloxEnabled = false,
   projectRoot,
   projectId,
+  pluginProject,
   projectName,
   openProjects,
   currentRun,
@@ -176,13 +183,42 @@ export function Composer({
   const [reviewRoutes, setReviewRoutes] = useState(false)
   useLayoutEffect(() => setReviewRoutes(false), [projectId, chatKey])
   const [picking, setPicking] = useState(false)
+  const team = useComposerTeam(
+    robloxEnabled && trusted, projectId, chatKey, permission, sending || picking,
+    hub.link || hub.badge || hub.blocked
+      ? 'Detach the Hub assignment before selecting the Roblox team.'
+      : target || directing || prerequisite.after || prerequisite.stale
+        ? 'Clear the worker target, steering and linked prerequisite to use the Roblox team.'
+        : allowText
+          ? 'Clear text-only research to use the Roblox team.'
+          : d.text.trim() === '/compact'
+            ? 'Compaction uses a solo worker. Clear the Roblox team or change the message.'
+            : '',
+  )
+  // Keep the one-shot profile out of the saved draft and its ordinary defaults.
+  // The Lead is the unnumbered planner or synthesis worker.
+  const slots: Options = team.active ? {
+    ...options, mode: 'swarm', count: teamSize - 1, route: 'queue',
+    workerModes: team.overrides ?? activeWorkerModes(options),
+  } : options
+  const request: Options = team.active ? {
+    ...slots, robloxTeam: true, count: teamSize, workerModes: activeWorkerModes(slots),
+  } : options
+  const localRequest = projectId && chatKey ? pluginSetupIntent(d.text, pluginProject) : undefined
+  const setupBlocked = !!(hub.link || hub.badge || hub.blocked || target || directing ||
+    prerequisite.after || prerequisite.stale || allowText || reviewRoutes || team.active || d.attachments.length)
+  const setup = usePluginSetup({
+    project: projectId ?? '', chat: chatKey ?? '', permission: permission ?? 0, profile: pluginProject,
+    access: options.access, disabled: setupBlocked,
+    onOpen: (name) => command(name === 'tools' ? 'tool-setup' : name),
+  })
   const popup = useComposerMenu(panel, setPanel)
   const live = useRef(d)
   const save = useRef(onDraft)
   save.current = onDraft
   const list = useRef<HTMLDivElement>(null)
   const hubAccess = hub.link?.edit ? 'write' : 'read'
-  const mode = hub.link ? 'solo' : options.mode
+  const mode = hub.link ? 'solo' : request.mode
   const match = d.text.slice(0, d.selection[0]).match(/(?:^|\s)([@/])([^\s@]*)$/)
   const slash = match?.[1] === '/'
   const recent = remember<string[]>('commands', [])
@@ -357,7 +393,27 @@ export function Composer({
     }
   }
   async function submit() {
-    if (!d.text.trim() || sending || picking) return
+    if (!d.text.trim() || sending || picking || setup.busy) return
+    if (localRequest) {
+      if (setupBlocked) {
+        report('Keep plugin setup separate. Clear attachments, assignments, teams and worker targets first.')
+        return
+      }
+      setPanel('')
+      await setup.review(d.text, options.access)
+      const reviewOnly = options.access === 'read' && localRequest.jobs.some(job => job.action !== 'verify')
+      if (input.current?.isConnected && selections.current.permission === permission && live.current.stamp === d.stamp &&
+        !reviewOnly && (localRequest.jobs.length || localRequest.issue === 'sensitive')) clear()
+      return
+    }
+    if (lookupConflict) {
+      report('Send a connector lookup by itself. Use Automatic or Solo and clear attachments and worker choices.')
+      return
+    }
+    if (team.active && team.reason) {
+      report(team.reason)
+      return
+    }
     if (d.text.trim() === '/compact' && (!canCompact || busy)) {
       report(
         busy
@@ -405,20 +461,21 @@ export function Composer({
     setPanel('')
     try {
       await send(d, {
-        ...options,
+        ...request,
         permission,
         access: trusted ? options.access : 'read',
         target,
         after: prerequisite.after,
-        route: prerequisite.after ? 'queue' : options.route,
+        route: prerequisite.after ? 'queue' : request.route,
         astra: directing ? undefined : options.astra,
         provider: directing ? undefined : options.provider,
-        workerModes: directing || hub.link ? {} : activeWorkerModes(options),
+        workerModes: directing || hub.link ? {} : activeWorkerModes(slots),
         effort: directing || options.astra === 'persistent' ? '' : options.effort,
         ...(textResearch ? { textResearch: true, access: 'read', route: 'queue' } as const : {}),
         ...(reviewRoutes ? { reviewRoutes: true, route: 'queue' } as const : {}),
         ...(hub.link ? { hub: hub.link, mode: 'solo', route: 'queue', access: hubAccess } as const : {}),
       })
+      if (team.active) team.clear()
       if (textResearch) allowTextWorkers(false)
       if (reviewRoutes) setReviewRoutes(false)
       if (hub.link) hub.clear()
@@ -500,12 +557,13 @@ export function Composer({
   const stopOnly = busy && !d.text.trim()
   // Live Automatic steering depends on the running graph. Show its actual
   // route until the user explicitly queues a different request.
-  const steering = directing || (busy && options.route === 'auto' && !prerequisite.after)
+  const steering = directing || (busy && request.route === 'auto' && !prerequisite.after)
   const draftText = d.text.trim()
-  const route = useRoutePreview(steering || hub.blocked ? '' : draftText, hub.link ? { ...options, mode: 'solo', access: hubAccess, route: 'queue' } : options, workerLimit)
+  const route = useRoutePreview(localRequest || steering || hub.blocked || (team.active && team.reason) ? '' : draftText, hub.link ? { ...options, mode: 'solo', access: hubAccess, route: 'queue' } : request, workerLimit)
+  const lookupConflict = route?.local === 'connector' && (setupBlocked || mode === 'swarm')
   const previewRole = hub.link ? (hub.link.edit ? 'implementer' : 'assistant') : (route?.editing ?? (options.access === 'write')) ? 'planner' :
-    (route?.count ?? (mode === 'swarm' ? options.count : 1)) > 1 ? 'researcher' : 'assistant'
-  const researchAvailable = previewRole === 'researcher' && !hub.badge && !busy && !directing &&
+    (route?.count ?? (mode === 'swarm' ? request.count : 1)) > 1 ? 'researcher' : 'assistant'
+  const researchAvailable = !team.active && previewRole === 'researcher' && !hub.badge && !busy && !directing &&
     !prerequisite.after && !d.attachments.length && options.access === 'read' &&
     new TextEncoder().encode(d.text).length <= 4500
   const textResearch = allowText && researchAvailable
@@ -513,6 +571,8 @@ export function Composer({
     !target && !hub.badge && !hub.link && previewRole === 'planner' && draftText.trim() !== '/compact'
   const folder = projectRoot?.replace(/^\\\\\?\\/, '')
   return (
+    <>
+    {setup.card}
     <section
       className="composer"
       aria-label="Message composer"
@@ -691,11 +751,20 @@ export function Composer({
           aria-label="Work mode and priority"
           ref={popup}
         >
+          {team.available && (
+            <div>
+              <label>
+                <input type="checkbox" checked={team.active} disabled={team.disabled} onChange={team.toggle} />
+                Roblox team · 8 roles
+              </label>
+              <small>{team.reason || 'Queue once. Seven specialists report to the Lead. Edits use only needed roles. Worker and usage limits still apply.'}</small>
+            </div>
+          )}
           <label>
             Work mode
             <select
               value={mode}
-              disabled={!!hub.link}
+              disabled={!!hub.link || team.active}
               onChange={(e) => patch({ mode: e.target.value as Options['mode'] })}
             >
               <option value="auto">Automatic</option>
@@ -703,7 +772,7 @@ export function Composer({
               <option value="swarm">Swarm</option>
             </select>
           </label>
-          {mode === 'swarm' && (
+          {mode === 'swarm' && !team.active && (
             <label>
               Workers
               <input
@@ -734,8 +803,8 @@ export function Composer({
           )}
           {hub.link
             ? <small>Hub uses {hub.link.edit ? 'one author with verification and independent review' : 'one read-only worker'}. Detach the assignment to restore your work mode.</small>
-            : prerequisite.picker}
-          {(busy || options.route !== 'auto') && !prerequisite.after && (
+            : !team.active && prerequisite.picker}
+          {!team.active && (busy || options.route !== 'auto') && !prerequisite.after && (
             <label>
               During work
               <select
@@ -764,13 +833,15 @@ export function Composer({
             </small>
           ) : (
             <>
-              {busy && !prerequisite.after && options.route === 'auto' && (
+              {busy && !prerequisite.after && request.route === 'auto' && (
                 <small>
                   These settings apply to new work. Corrections keep each worker’s Astra setting.
                 </small>
               )}
-              <StrategyPicker options={options} patch={patch} limit={workerLimit} ultra={ultra} />
-              <AstraPicker options={options} patch={patch} text={d.text} />
+              <StrategyPicker options={request} patch={patch} limit={workerLimit} ultra={ultra} />
+              <AstraPicker options={slots} patch={(part) =>
+                team.active && part.workerModes ? team.setOverrides(part.workerModes) : patch(part)
+              } text={localRequest || route?.local ? '' : d.text} />
               {projectId && <small>When routing is enabled, the provider order overrides Astra unless the configured native option is selected.</small>}
               {(canReviewRoutes || reviewRoutes) && (
                 <div>
@@ -795,12 +866,12 @@ export function Composer({
                   </small>
                 </div>
               )}
-              {projectId && (
+              {projectId && !localRequest && !route?.local && (
                 <ComposerProviders
                   project={projectId}
-                  nativeDraft={{ text: draftText, astra: options.astra, effort: options.effort, strategy: options.strategy, workerModes: activeWorkerModes(options) }}
+                  nativeDraft={{ text: draftText, astra: options.astra, effort: options.effort, strategy: options.strategy, workerModes: activeWorkerModes(slots) }}
                   role={previewRole}
-                  previewCount={previewRole==='researcher' ? route?.count ?? options.count : undefined}
+                  previewCount={previewRole==='researcher' ? (team.active ? slots.count : route?.count ?? options.count) : undefined}
                   textResearch={textResearch}
                   slot={previewRole==='planner'?0:1}
                   capabilities={[(textResearch||previewRole==='assistant'||previewRole==='planner') && !d.attachments.length ? 'text':'tools']}
@@ -866,6 +937,18 @@ export function Composer({
         </div>
       )}
       {hub.badge}
+      {lookupConflict && <small role="status">
+        Use Automatic or Solo and clear other assignments for a connector lookup.
+      </small>}
+      {localRequest && <small role="status">
+        {localRequest.issue === 'sensitive' ? 'Keep credentials out of chat. Use secure settings for private values.' :
+          setupBlocked ? 'Clear attachments and worker choices before reviewing plugin setup.' :
+            'Local plugin review · No message to a provider'}
+      </small>}
+      {team.active && <small role="status">
+        Roblox team · {team.reason || 'Next send queues a new request'} ·{' '}
+        <button type="button" disabled={team.disabled} onClick={team.toggle}>Remove team</button>
+      </small>}
       {reviewRoutes && <small role="status">Route review {canReviewRoutes ? 'after planning' : 'needs a new edit'} · <button type="button" onClick={() => setReviewRoutes(false)}>Clear</button></small>}
       {allowText && <small role="status">Text-only researchers {textResearch ? 'allowed for this brief' : 'need review'} · <button type="button" onClick={() => allowTextWorkers(false)}>Clear</button></small>}
       {!hub.link && trusted && options.access === 'write' && projectRoot && route?.editing !== false && (
@@ -920,7 +1003,7 @@ export function Composer({
           ) : (
             <SlidersHorizontal />
           )}
-          {mode === 'swarm' ? 'Swarm · ' + options.count : mode === 'solo' ? 'Solo' : 'Auto'}
+          {team.active ? 'Roblox · ' + teamSize : mode === 'swarm' ? 'Swarm · ' + options.count : mode === 'solo' ? 'Solo' : 'Auto'}
           <ChevronDown />
         </button>
         <RouteStatus preview={route} root={folder} project={projectName} open={openProjects}
@@ -929,13 +1012,14 @@ export function Composer({
         {context}
         <Tool
           className="send"
-          label={stopOnly ? 'Stop' : 'Send'}
-          disabled={sending || picking || (!stopOnly && (!d.text.trim() || hub.blocked))}
+          label={stopOnly ? 'Stop' : localRequest ? 'Review plugin setup' : 'Send'}
+          disabled={sending || picking || (!stopOnly && (!d.text.trim() || hub.blocked || setup.busy))}
           onClick={() => (stopOnly ? stop() : void submit())}
         >
           {stopOnly ? <Square fill="currentColor" /> : <ArrowUp strokeWidth={2.3} />}
         </Tool>
       </footer>
     </section>
+    </>
   )
 }

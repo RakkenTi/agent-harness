@@ -1,0 +1,27 @@
+.roblox-workspace .rb-team-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 0.65rem;
+}
+.roblox-workspace .rb-team-roles li {
+  border-left: 2px solid var(--line);
+  padding: 0.25rem 0.75rem;
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+.roblox-workspace .rb-team-roles li:first-child {
+  border-color: var(--sky);
+}
+.roblox-workspace .rb-team-roles span {
+  line-height: 1.45;
+  color: var(--muted);
+}
+@media (max-width: 540px) {
+  .chat-head .roblox-chat-link {
+    display: none;
+  }
+}

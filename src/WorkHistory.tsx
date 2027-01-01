@@ -26,7 +26,7 @@ import {
   type State,
   type Task,
 } from './model'
-import { estimate, summarize, tokenSplit, uniqueAttempts } from './usage'
+import { estimate, summarize, tokenSplit, uniqueAttempts, workSummary } from './usage'
 import { tokenReport } from './UsageBreakdown'
 import { elapsed, phase } from './swarm'
 import { UsageSummary } from './UsageSummary'
@@ -458,7 +458,7 @@ function HistoryRow({
           : phase(run.status))
   const duration =
     run.updated && run.updated > run.at && !running(run.status) ? elapsed(run.updated - run.at) : ''
-  const count = new Set(tasks.map((t) => t.worker || t.id)).size
+  const recorded = workSummary(attempts)
   const name = run.objective.trim() || chat.title
   const bookmark = (key: 'favorite' | 'pinned') => {
     const marked = !!flags?.[key]
@@ -488,7 +488,7 @@ function HistoryRow({
         <button className="wh-toggle" aria-expanded={expanded} aria-controls={id} onClick={expand}>
           <span className="wh-status">
             <Icon aria-hidden="true" />
-            {label}
+            {run.status === 'blocked' ? 'Blocked' : label}
           </span>
           <span className="wh-info">
             <span className="wh-origin">
@@ -509,16 +509,7 @@ function HistoryRow({
             <span className="wh-result">{summary}</span>
             <span className="wh-counts">
               {duration && <span>{duration}</span>}
-              {!!count && (
-                <span>
-                  {count} {count === 1 ? 'worker' : 'workers'}
-                </span>
-              )}
-              {!!attempts.length && (
-                <span>
-                  {attempts.length} {attempts.length === 1 ? 'attempt' : 'attempts'}
-                </span>
-              )}
+              {recorded && <span>{recorded}</span>}
               {!!attempts.length && <span>{estimate(usage)}</span>}
             </span>
           </span>

@@ -78,6 +78,7 @@ export type Project = Preferences & {
   proactiveVersion?: number;
   proactivePolicy?: GoalPolicy;
   connector?: boolean;
+  connectorTaskAccess?: boolean;
   connectorRevision?: number;
   connectorInterval?: number;
   connectorLast?: number;
@@ -171,6 +172,7 @@ export type ProviderSelection = { team?: string; order?: string[]; revision: num
 export type Options = {
   hub?: { work: string; fence: number };
   textResearch?: boolean;
+  robloxTeam?: boolean;
   reviewRoutes?: boolean;
   provider?: ProviderSelection;
   permission?: number;
@@ -189,10 +191,15 @@ export type Options = {
   checks?: string[];
   effort: string;
 };
+export type BlockedKind = "authentication" | "permission" | "connection" | "unavailable" | "other";
 export type Message = {
   targets?: string[] | null;
   branch?: string;
   local?: boolean;
+  pluginStatus?: boolean;
+  connectorLookup?: boolean;
+  blocked?: boolean;
+  blockedKind?: BlockedKind;
   sideSnapshot?: {
     at: number; revision: number; seq: number; workers?: string[];
     assignments?: [string, string | null, number | null][];
@@ -223,6 +230,7 @@ export type Release = {
   refinement?: { run: string; revision: number };
 };
 export type Run = {
+  blockedKind?: BlockedKind;
   attachments?: Chip[];
   side?: unknown;
   recovery?: { commit: string; paths: string[] };
@@ -257,6 +265,7 @@ export type Run = {
   background?: boolean;
 };
 export type Task = Preferences & {
+  blockedKind?: BlockedKind;
   routeReview?: boolean;
   briefRevision?: number;
   provider?: ProviderSelection;
@@ -335,6 +344,8 @@ export type Attempt = {
   firstOutput?: number;
   promptBytes?: number;
   localCollection?: boolean;
+  localStep?: boolean;
+  blockedKind?: BlockedKind;
   tools?: {
     timing?: {
       timed: number;
@@ -453,6 +464,8 @@ export type Memory = Required<Omit<MemoryChange, "op" | "entry">> & {
 export type Settings = RecordRow &
   Preferences & {
     tray?: boolean;
+    pluginSafeMode?: boolean;
+    maintenancePending?: boolean;
     awaySince?: number;
     returnedAt?: number;
     environment?: OperatingPolicy;

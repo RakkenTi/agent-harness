@@ -336,6 +336,47 @@ fn manage(
     Ok(status(Some(&after)))
 }
 
+fn native(h: &Harness, action: Action, visible: impl Fn() -> bool) -> Reply<Value> {
+    // Never queue another picker or confirmation behind a pending one.
+    let _change = CHANGE
+        .try_lock()
+        .map_err(|_| "Another adapter review is in progress. Try again shortly.".to_owned())?;
+    manage(
+        h.profile(),
+        action,
+        visible,
+        || {
+            rfd::FileDialog::new()
+                .set_title("Choose a trusted project adapter JSON file")
+                .add_filter("Project adapter JSON", &["json"])
+                .pick_file()
+        },
+        |title, description| {
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title(title)
+                .set_description(description)
+                .set_buttons(rfd::MessageButtons::YesNo)
+                .show()
+                == rfd::MessageDialogResult::Yes
+        },
+    )
+}
+
+pub(crate) fn adapter_action(
+    h: &Harness, project: &Value, action: &str, visible: &dyn Fn() -> bool,
+) -> Result<Value> {
+    let op = match action {
+        "inspect" => Action::Inspect,
+        "install" => Action::Install,
+        "enable" => Action::Enable,
+        "disable" => Action::Disable,
+        _ => anyhow::bail!("Choose an available adapter action."),
+    };
+    native(h, op, || visible() && super::setup_scope(h, project, op != Action::Inspect).is_ok())
+        .map_err(anyhow::Error::msg)
+}
+
 #[tauri::command]
 pub(super) async fn project_adapter(
     window: tauri::WebviewWindow,
@@ -345,30 +386,7 @@ pub(super) async fn project_adapter(
     let h = h.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _operation = ipc(&h, action != Action::Inspect)?;
-        // Never queue another picker or confirmation behind a pending one.
-        let _change = CHANGE
-            .try_lock()
-            .map_err(|_| "Another adapter review is in progress. Try again shortly.".to_owned())?;
-        manage(
-            h.profile(),
-            action,
-            || window.label() == "main" && window.is_visible().unwrap_or(false),
-            || {
-                rfd::FileDialog::new()
-                    .set_title("Choose a trusted project adapter JSON file")
-                    .add_filter("Project adapter JSON", &["json"])
-                    .pick_file()
-            },
-            |title, description| {
-                rfd::MessageDialog::new()
-                    .set_level(rfd::MessageLevel::Warning)
-                    .set_title(title)
-                    .set_description(description)
-                    .set_buttons(rfd::MessageButtons::YesNo)
-                    .show()
-                    == rfd::MessageDialogResult::Yes
-            },
-        )
+        native(&h, action, || window.label() == "main" && window.is_visible().unwrap_or(false))
     })
     .await
     .map_err(|_| "Check the installed adapter after restarting.".to_owned())?

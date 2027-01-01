@@ -236,6 +236,57 @@ fn prepare_for(target: Option<ToolTarget>) -> Result<(std::process::Command, Vec
 pub(crate) mod audio;
 pub(crate) mod recover;
 
+/// Chat setup reads only the editor archive admitted by the Settings launcher.
+/// Keep the package and disable guard pinned through the bounded copy.
+pub(crate) fn editor_archive(h: &Harness, plugin: &str) -> Result<Vec<u8>> {
+    let (route, member) = match plugin {
+        "blender" => (ToolTarget::Blender, "blender-live/agent_scene_bridge.zip"),
+        "godot" => (ToolTarget::Godot, "godot-live/agent_scene.zip"),
+        _ => anyhow::bail!("Unsupported editor."),
+    };
+    let _access = recover::access(h).map_err(anyhow::Error::msg)?;
+    let (_command, _pins) = prepare_for(Some(route)).context(UNAVAILABLE)?;
+    let pin = option_env!("HARNESS_DESKTOP_WORKSPACE_MANIFEST").context(UNAVAILABLE)?;
+    let exe = std::env::current_exe()?;
+    let path = exe.parent().context(UNAVAILABLE)?
+        .join(format!("Workspace-{}", &pin[..16]))
+        .join(member);
+    let mut bytes = Vec::new();
+    File::open(path)?.take(MIB as u64 + 1).read_to_end(&mut bytes)?;
+    ensure!(!bytes.is_empty() && bytes.len() <= MIB, UNAVAILABLE);
+    Ok(bytes)
+}
+
+// Both Settings and approved local setup tickets hold the same files and
+// disable guard through launch. The helper receives only its built-in route.
+fn launch_helper(mut command: std::process::Command, locks: Vec<File>) -> Reply<()> {
+    let mut child = command
+        .spawn()
+        .map_err(|_| "Windows could not start the desktop tools.".to_string())?;
+    std::thread::spawn(move || {
+        let _hold = locks;
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+pub(crate) fn provider_handoff(
+    h: &Harness,
+    plugin: &str,
+    recheck: &dyn Fn() -> Result<()>,
+) -> Result<()> {
+    let target = match plugin {
+        "voice" => ToolTarget::Voice,
+        "mesh" => ToolTarget::Mesh,
+        _ => anyhow::bail!("Unknown account tool."),
+    };
+    recheck()?;
+    let _access = recover::access(h).map_err(anyhow::Error::msg)?;
+    let (command, locks) = prepare_for(Some(target)).context(UNAVAILABLE)?;
+    recheck()?;
+    launch_helper(command, locks).map_err(anyhow::Error::msg)
+}
+
 #[tauri::command]
 pub(super) async fn desktop_tools(
     window: tauri::WebviewWindow,
@@ -250,7 +301,7 @@ pub(super) async fn desktop_tools(
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = ipc(&h,true)?;
         drop(recover::access(&h)?);
-        let (mut command, locks) = prepare_for(target).map_err(|_| UNAVAILABLE.to_owned())?;
+        let (command, locks) = prepare_for(target).map_err(|_| UNAVAILABLE.to_owned())?;
         if inspect {return Ok(())}
         if rfd::MessageDialog::new()
             .set_title(format!("Open {}?", target.map_or("desktop tools", ToolTarget::title)))
@@ -259,12 +310,7 @@ pub(super) async fn desktop_tools(
             .show() != rfd::MessageDialogResult::Yes {return Err("Desktop tools launch cancelled.".to_owned())}
         ensure_current(&window)?;
         let _access = recover::access(&h)?;
-        let mut child = command.spawn().map_err(|_| "Windows could not start the desktop tools.".to_string())?;
-        std::thread::spawn(move || {
-            let _hold = locks;
-            let _ = child.wait();
-        });
-        Ok(())
+        launch_helper(command, locks)
     }).await.map_err(|_| "Desktop tools interrupted.".to_owned())?
 }
 

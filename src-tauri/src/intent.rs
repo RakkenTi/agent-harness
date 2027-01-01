@@ -207,6 +207,8 @@ pub struct Options {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub text_research: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub roblox_team: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub review_routes: bool,
     pub assignments: Vec<crate::plan::Assignment>,
     pub route: String,
@@ -220,7 +222,7 @@ impl Options {
     fn draft_choices(&self, project: &Value, permission: Option<i64>) -> Result<Value> {
         crate::plan::validate_options(self)?;
         ensure!(
-            self.hub.is_none() && self.after.is_none()
+            self.hub.is_none() && self.after.is_none() && !self.roblox_team
                 && self.assignments.is_empty()
                 && self.paths.is_empty()
                 && self.checks.is_empty(),
@@ -268,6 +270,9 @@ pub fn active(status: &str) -> bool {
 }
 
 pub fn handle(tx: &Tx, req: &Request, profile: &std::path::Path, consent: bool) -> Result<Value> {
+    handle_local(tx,req,profile,consent,None)
+}
+pub(crate) fn handle_local(tx:&Tx,req:&Request,profile:&std::path::Path,consent:bool,lookup:Option<&crate::connector::lookup::Answer>)->Result<Value>{
     for key in [&req.id, &req.project, &req.chat, &req.branch] {
         valid_id(key)?;
     }
@@ -380,9 +385,20 @@ pub fn handle(tx: &Tx, req: &Request, profile: &std::path::Path, consent: bool) 
             attachments,
         } => {
             ensure!(!yes(&chat, "archived"), "Restore this chat first.");
+            if crate::connector::lookup::record(tx,req,&project,&mut chat,&mut receipt,lookup)? {
+                return Ok(receipt);
+            }
             let policy = crate::policy::Policy::load(tx, &project, None)?;
             policy.require(crate::policy::Operation::Read, false)?;
             crate::plan::validate_options(options)?;
+            ensure!(
+                !crate::plan::plugin_setup::management_request(text),
+                "Review plugin setup in the main chat. No request was sent to a provider."
+            );
+            if options.roblox_team {
+                ensure!(!yes(&chat, "background") && text.trim() != "/compact",
+                    "Use the Roblox team for a new main chat request.");
+            }
             if options.access == "write" {
                 ensure!(
                     options

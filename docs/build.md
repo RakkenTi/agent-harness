@@ -54,8 +54,8 @@ Use an ordinary user account. Some tests create isolated Git repositories and te
 
 ```powershell
 ./scripts/windows-build.ps1
-./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.2 -OutDir dist/windows
-python -B scripts/release-package.py windows 1.0.2
+./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.3 -OutDir dist/windows
+python -B scripts/release-package.py windows 1.0.3
 ```
 
 The build script remaps local source paths. The installer packager checks the executable and bundles the two license documents. Run `scripts/windows-test.ps1` on a disposable Windows test host for setup, recovery and uninstall checks. Both installer scripts accept `-MakeNSIS` with the full path to a trusted NSIS compiler.
@@ -70,9 +70,9 @@ Run the matching packaging command on that same host with an empty target output
 
 | Target host | Command |
 | --- | --- |
-| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.2` |
-| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.2` |
-| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.2` |
+| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.3` |
+| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.3` |
+| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.3` |
 
 The packaging tools verify each package before writing its checksum. The macOS packaging step applies an ad hoc signature for local code integrity. Local builds use manual updates by default.
 

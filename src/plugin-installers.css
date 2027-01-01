@@ -11,21 +11,54 @@
   gap: 6px;
 }
 .plugin-installers ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr));
+  gap: 12px;
   padding: 0;
-  margin-block: 10px;
+  margin-block: 18px;
   list-style: none;
 }
 .plugin-installers li {
-  display: grid;
-  grid-template-columns: 9.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding-block: 7px;
-  border-block-start: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plugin-installers li:has(button:enabled:is(:hover,:focus-visible)) {
+  border-color: var(--sky);
+  background: color-mix(in srgb, var(--sky) 5%, var(--bg));
+}
+.dialog-content .plugin-installers li > button {
+  padding: 0;
+  font-weight: 600;
+  font-size: 1.08rem;
+  text-align: left;
+  background: transparent;
+  white-space: normal;
+}
+.plugin-installers li > button svg {
+  color: var(--sky);
+  border-radius: 9px;
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  background: color-mix(in srgb,var(--sky) 12%,var(--bg));
+}
+.plugin-installers li > button:enabled::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.plugin-installers .package-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 10px; }
+@container (width >= 48rem) {
+  .plugin-installers ul { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 .plugin-installers small { line-height: 1.45; }
 .plugin-installers details { margin-block: 8px; }
 .plugin-installers code { display: block; white-space: normal; }
-@container (width < 335px) {
-  .plugin-installers li { grid-template-columns: 1fr; gap: 5px; }
-}

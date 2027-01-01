@@ -34,7 +34,26 @@ const PLUGINS: [(&str, &str); 6] = [
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::portable::desktop) enum Topic {
     All,
+    Roblox,
     One(usize),
+}
+
+fn roblox(name: &str) -> bool {
+    matches!(
+        name,
+        "roblox"
+            | "roblox studio"
+            | "roblox studio controls"
+            | "roblox studio bridge"
+            | "roblox and rojo"
+            | "roblox studio and rojo"
+            | "rojo"
+            | "rojo server"
+            | "roblox rojo"
+            | "roblox open cloud"
+            | "roblox cloud"
+            | "open cloud"
+    )
 }
 
 pub(in crate::portable::desktop) fn topic(text: &str) -> Option<Topic> {
@@ -58,13 +77,20 @@ pub(in crate::portable::desktop) fn topic(text: &str) -> Option<Topic> {
     ) {
         return Some(Topic::All);
     }
+    for suffix in [" plugin status", " status", " capabilities"] {
+        if normalized.strip_suffix(suffix).is_some_and(roblox) {
+            return Some(Topic::Roblox);
+        }
+    }
     let mut name = [
         "what is the status of ",
         "what can you do with ",
         "what can i do with ",
+        "what can we do with ",
         "how do i use ",
         "how can i use ",
         "what does ",
+        "what can ",
         "what is ",
         "what are ",
         "what ",
@@ -84,6 +110,7 @@ pub(in crate::portable::desktop) fn topic(text: &str) -> Option<Topic> {
     .find_map(|prefix| normalized.strip_prefix(prefix))?;
     for suffix in [
         " in this project",
+        " for this project",
         " right now",
         " here",
         " are enabled and connected",
@@ -102,6 +129,7 @@ pub(in crate::portable::desktop) fn topic(text: &str) -> Option<Topic> {
         " active",
         " do",
         " status",
+        " capabilities",
         " plugin",
         " integration",
     ] {
@@ -122,12 +150,16 @@ pub(in crate::portable::desktop) fn topic(text: &str) -> Option<Topic> {
         "wiki" | "game wiki" => Topic::One(3),
         "elevenlabs" | "eleven labs" | "voice studio" => Topic::One(4),
         "meshy" | "meshy ai" => Topic::One(5),
+        name if roblox(name) => Topic::Roblox,
         _ => return None,
     })
 }
 
 fn describe(status: Option<&Value>, topic: Topic) -> String {
-    let availability = |browser: bool| match status {
+    if topic == Topic::Roblox {
+        return "Roblox Studio, Rojo and Open Cloud controls are available in the Windows desktop. This edition can help draft Luau and discuss shared results. It cannot connect to Studio, sync or publish through the integration.".into();
+    }
+    let availability = |browser: bool, key: &str| match status {
         None => "installation unverified",
         Some(v)
             if ["workspace", "tools"]
@@ -137,8 +169,17 @@ fn describe(status: Option<&Value>, topic: Topic) -> String {
             "package needs review"
         }
         Some(v) if v["workspace"] == "removed" || v["tools"] == "removed" => "removed from use",
-        Some(v) if v["disabled"] == true => "launches disabled",
-        Some(v) if v["workspace"] == "missing" || v["tools"] == "missing" => "available to install",
+        Some(v)
+            if v["disabled"] == true
+                || v["disabledRoutes"]
+                    .as_array()
+                    .is_some_and(|routes| routes.iter().any(|route| route == key)) =>
+        {
+            "launches disabled"
+        }
+        Some(v) if v["workspace"] == "missing" || v["tools"] == "missing" => {
+            "files missing, choose Repair creative tools"
+        }
         Some(v) if v["workspace"] != "ready" || v["tools"] != "ready" => "package needs review",
         Some(v) if !browser && v["runtime"] != true => "installed, runtime unavailable",
         _ => "installed and enabled",
@@ -146,7 +187,8 @@ fn describe(status: Option<&Value>, topic: Topic) -> String {
     let mut lines = Vec::new();
     for (index, (name, capability)) in PLUGINS.into_iter().enumerate() {
         if topic == Topic::All || topic == Topic::One(index) {
-            let state = availability(matches!(index, 2 | 3));
+            let key = ["blender", "godot", "studio", "wiki", "voice", "mesh"][index];
+            let state = availability(matches!(index, 2 | 3), key);
             lines.push(format!("{name} — {state}. {capability}"));
         }
     }
@@ -185,7 +227,11 @@ pub(in crate::portable::desktop) fn answer(
     topic: Topic,
     stop: &AtomicBool,
 ) -> Reply<bool> {
-    let status = manage(host, Action::Inspect).ok();
+    let status = if topic == Topic::Roblox {
+        None
+    } else {
+        manage(host, Action::Inspect).ok()
+    };
     if stop.load(Ordering::Acquire) || host.quitting.load(Ordering::Acquire) {
         return Ok(false);
     }
@@ -223,6 +269,25 @@ mod tests {
     }
 
     #[test]
+    fn roblox_questions_describe_windows_only_controls_without_claiming_a_connection() {
+        for text in [
+            "What can the Roblox Studio plugin do?",
+            "Is Rojo connected?",
+            "Roblox Open Cloud status",
+            "What can you do with the Roblox plugin?",
+        ] {
+            assert_eq!(topic(text), Some(Topic::Roblox), "{text}");
+        }
+        assert_eq!(topic("Can you use Rojo to change the project?"), None);
+        let answer = describe(
+            Some(&json!({"workspace":"ready","tools":"ready","runtime":true})),
+            Topic::Roblox,
+        );
+        assert!(answer.contains("Windows desktop") && answer.contains("cannot connect"));
+        assert!(!answer.contains("installed") && !answer.contains("enabled"));
+    }
+
+    #[test]
     fn local_answers_stay_out_of_future_model_history() -> anyhow::Result<()> {
         let tmp = tempfile::tempdir()?;
         let mut desk = crate::portable::Desk::open(tmp.path())?;
@@ -257,7 +322,12 @@ mod tests {
         let all = describe(Some(&status), Topic::All);
         assert!(all.contains("Game Wiki — installed and enabled"));
         assert!(all.contains("Meshy — installed, runtime unavailable"));
+        status["disabledRoutes"] = json!(["wiki"]);
+        assert!(describe(Some(&status), Topic::One(3)).contains("launches disabled"));
+        assert!(describe(Some(&status), Topic::One(2)).contains("installed and enabled"));
         assert!(!all.contains("connected to"));
+        status["tools"] = json!("missing");
+        assert!(describe(Some(&status), Topic::All).contains("Repair creative tools"));
         status["disabled"] = json!(true);
         let reply = describe(Some(&status), Topic::One(0));
         assert!(reply.contains("launches disabled") && !reply.contains("Meshy"));

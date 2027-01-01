@@ -3,7 +3,9 @@ mod dictation;
 mod machine;
 mod tray_state;
 mod workspace;
-pub(crate) use workspace::recover::{creative_status, install_offline};
+pub(crate) use workspace::{editor_archive, provider_handoff};
+pub(crate) use workspace::recover::{creative_action, creative_status, install_offline};
+pub(crate) use adapter_install::adapter_action;
 mod adapter_install;
 use crate::{Harness, Request, store::*};
 use serde_json::{Value, json};
@@ -214,8 +216,11 @@ async fn dispatch(window: tauri::WebviewWindow, h: State<'_, Harness>, request: 
         false
     };
     let menu = matches!(&request.action,crate::Action::Configure{key,..} if key=="pauseProactive");
+    let owner = window.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        h.apply_checked(request, consent).map_err(explain)
+        crate::connector::lookup::dispatch(&h, request, consent, &|| {
+            owner.label() == "main" && owner.is_visible().unwrap_or(false)
+        }).map_err(explain)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -303,6 +308,56 @@ impl crate::addons::Host for Harness {
         })
     }
 }
+fn setup_scope(h:&Harness, project:&Value, change:bool) -> anyhow::Result<()> {
+    use crate::policy::{Operation, Policy};
+    anyhow::ensure!(!h.0.stopping.load(Ordering::Acquire), "The desktop is closing.");
+    h.write(|tx| {
+        let p=tx.get("projects",s(project,"id"))?;
+        anyhow::ensure!(["permission","root","folderId","trusted","trustId","personal","kind","preferencesRevision","plugins"].iter()
+            .all(|k|p[*k]==project[*k]), "Project access changed. Review the plan again.");
+        let settings=tx.get("settings","global")?;
+        anyhow::ensure!(!yes(&settings,"maintenancePending") && !yes(&settings,"pluginSafeMode"),
+            "Plugin management is paused.");
+        let policy=Policy::load(tx,&p,None)?;
+        policy.require(Operation::Read,true)?;
+        if change {
+            anyhow::ensure!(policy.trusted, "Trust this project before changing an integration.");
+            policy.require(Operation::InstallLocal,true)?;
+        }
+        Ok(())
+    })
+}
+
+#[tauri::command]
+async fn plugin_setup(
+    window: tauri::WebviewWindow, h: State<'_, Harness>, project:String, permission:i64, input:Value
+) -> Reply {
+    let h=h.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let visible=||window.label()=="main" && window.is_visible().unwrap_or(false);
+        if !visible(){return Err("Review integration setup in the main window.".to_owned())}
+        let _guard=ipc(&h,true)?;
+        crate::plugins::setup::dispatch(&h,&project,permission,&input,&visible).map_err(explain)
+    }).await.map_err(|_|"Plugin setup interrupted. Check current status before trying again.".to_owned())?
+}
+
+#[tauri::command]
+async fn roblox(
+    window: tauri::WebviewWindow, h: State<'_, Harness>, project: String,
+    permission: i64, op: String, input: Value
+) -> Reply {
+    if window.label() != "main" || !window.is_visible().unwrap_or(false) {
+        return Err("Open the main window to review Roblox actions.".into());
+    }
+    let h = h.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = ipc(&h, true)?;
+        crate::roblox::dispatch(&h, &project, permission, &op, &input).map_err(explain)
+    })
+    .await
+    .map_err(|_| "Roblox operation interrupted. Inspect Studio before retrying.".to_string())?
+}
+
 #[tauri::command]
 async fn addons(h: State<'_, Harness>, request: crate::addons::Request) -> Reply {
     let h = h.inner().clone();
@@ -1482,7 +1537,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(crate::page_preview::guarded(tauri::generate_handler![crate::page_preview::open_browser,crate::page_preview::controls::browser_control,workspace::open_workspace,workspace::desktop_tools,workspace::audio::audio_take,workspace::recover::restore_companions,workspace::recover::manage_companions,adapter_install::project_adapter,workspace_ready,maintenance_reply,update_app,snapshot,replay,swarm_history,event_history,worker_files,dispatch,storage,connector,operating_status,release_preview,release_folder,startup,handle_notice,playtest,retry_timing,stop_playtest,save_artifact,recall,terminal,open_external,command_catalog,resolve_mode,preview_route,library,knowledge,addons,providers,provider_check,google_status,dictation::windows_dictation,dictation::stop_dictation,local_model,direct_api,crate::hub::hub,review,capabilities,setup_tool,quit,checkpoint::quit_reply,pick_project,refresh_index,list_folder,search_files,preview,attach,media,set_trust,helper_status,helper_action,machine::setup_machine,decline_runtime,crate::panels::detach]))
+        .invoke_handler(crate::page_preview::guarded(tauri::generate_handler![crate::page_preview::open_browser,crate::page_preview::controls::browser_control,workspace::open_workspace,workspace::desktop_tools,workspace::audio::audio_take,workspace::recover::restore_companions,workspace::recover::manage_companions,adapter_install::project_adapter,workspace_ready,maintenance_reply,update_app,snapshot,replay,swarm_history,event_history,worker_files,dispatch,storage,connector,operating_status,release_preview,release_folder,startup,handle_notice,playtest,retry_timing,stop_playtest,save_artifact,recall,terminal,open_external,command_catalog,resolve_mode,preview_route,library,knowledge,addons,roblox,plugin_setup,providers,provider_check,google_status,dictation::windows_dictation,dictation::stop_dictation,local_model,direct_api,crate::hub::hub,review,capabilities,setup_tool,quit,checkpoint::quit_reply,pick_project,refresh_index,list_folder,search_files,preview,attach,media,set_trust,helper_status,helper_action,machine::setup_machine,decline_runtime,crate::panels::detach]))
         .build(context);
         match app {
             Ok(app) => app.run(move |app, event| {
@@ -1492,6 +1547,7 @@ pub fn run() {
                 if let RunEvent::Exit = event
                     && let Some(h) = app.try_state::<Harness>()
                 {
+                    crate::roblox::shutdown();
                     checkpoint::shutdown(app, &h);
                 }
             }),

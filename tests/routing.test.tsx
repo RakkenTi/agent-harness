@@ -15,6 +15,17 @@ function setup() {
     trusted permission={7} projectRoot="C:\\Work\\Studio" />)
   return send
 }
+it('shows the native connector lookup as zero model work and uses ordinary Send only once', async () => {
+  vi.mocked(invoke).mockResolvedValue({count:0, editing:false, local:'connector', reason:'A direct read.'})
+  const send=setup()
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Show my connector tasks.'}})
+  expect(await screen.findByText('Connector lookup · No model')).toBeTruthy()
+  expect(screen.queryByText(/Solo ·/)).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.keyDown(screen.getByRole('textbox'),{key:'Enter'})
+  await waitFor(()=>expect(send).toHaveBeenCalledOnce())
+  expect(vi.mocked(invoke).mock.calls.map(([name])=>name)).toEqual(['preview_route'])
+})
 it('previews a question without changing the access preference or sending a model request', async () => {
   vi.mocked(invoke).mockResolvedValue({count:1, editing:false, reason:'One reader can answer.'})
   const send = setup()

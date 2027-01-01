@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 function service() {
-  const kit = { workspace: 'missing', tools: 'missing', disabled: false, runtime: true }
+  const kit = { workspace: 'ready', tools: 'ready', disabled: false, runtime: true }
   bridge.mockImplementation(async (command, { action }) => {
     if (command === 'project_adapter') return null
     if (command === 'restore_companions') kit.workspace = kit.tools = 'ready'
@@ -39,11 +39,11 @@ it('keeps one package list when the configured desktop mounts and reopens Plugin
   const toggle = screen.getByText('Plugins · Personal')
   for (let i = 0; i < 2; i++) {
     fireEvent.click(toggle)
-    await screen.findByText('Install creative tools')
+    await screen.findByText('Creative tools ready')
     expect(screen.getAllByText('Local packages')).toHaveLength(1)
     expect(screen.getAllByText('Creative tools')).toHaveLength(1)
     fireEvent.click(toggle)
-    await waitFor(() => expect(screen.queryByText('Install creative tools')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('Creative tools ready')).toBeNull())
     expect(screen.getAllByText('Local packages')).toHaveLength(1)
   }
 })
@@ -52,14 +52,12 @@ async function click(name: string) {
   fireEvent.click(button(name))
   await waitFor(() => expect(button('Check installed tools').disabled).toBe(false))
 }
-it('does not launch tools on install, and dispatches only the six chosen routes', async () => {
+it('shows all six tools ready by default and launches only the chosen routes', async () => {
   service()
   render(<PluginInstallers />)
-  await screen.findByText('Install creative tools')
-  expect(button('Set up Godot').disabled).toBe(true)
-  await click('Install creative tools')
-  expect(screen.getByText('Creative tools installed')).toBeTruthy()
-  expect(bridge).toHaveBeenCalledWith('restore_companions', { inspect: false })
+  await screen.findByText('Creative tools ready')
+  expect(bridge.mock.calls).toEqual([['manage_companions', { action: 'inspect' }]])
+  expect(screen.queryByText('Repair creative tools')).toBeNull()
   const calls = () => bridge.mock.calls.filter(([op]) => ['open_workspace','desktop_tools'].includes(op))
   expect(calls()).toHaveLength(0)
   for (const [name, command, target] of [
@@ -75,8 +73,14 @@ it('does not launch tools on install, and dispatches only the six chosen routes'
 it('stays off when disabled and shows fresh runtime and folder problems', async () => {
   const { kit } = service()
   kit.disabled = true
+  kit.tools = 'missing'
   render(<PluginInstallers />)
-  await click('Install creative tools')
+  await screen.findByText('Files missing')
+  expect(button('Set up Godot').disabled).toBe(true)
+  expect(bridge).not.toHaveBeenCalledWith('restore_companions', { inspect: false })
+  await click('Repair creative tools')
+  expect(bridge).toHaveBeenCalledWith('restore_companions', { inspect: false })
+  expect(screen.getByText('Creative tools disabled')).toBeTruthy()
   expect(button('Open Studio').disabled).toBe(true)
   kit.runtime = false
   await click('Enable creative tools')
@@ -85,21 +89,32 @@ it('stays off when disabled and shows fresh runtime and folder problems', async 
   kit.tools = 'changed'
   await click('Check installed tools')
   expect(button('Open Studio').disabled).toBe(true)
-  expect(screen.queryByText('Install creative tools')).toBeNull()
+  expect(screen.queryByText('Repair creative tools')).toBeNull()
+})
+it('leaves a removed kit inactive and offers reinstatement separately', async () => {
+  const { kit } = service()
+  kit.tools = 'removed'
+  kit.disabled = true
+  render(<PluginInstallers />)
+  await screen.findByText('Removed from use')
+  expect(button('Reinstate tools').disabled).toBe(false)
+  expect(button('Open Studio').disabled).toBe(true)
+  expect(screen.queryByText('Repair creative tools')).toBeNull()
+  expect(bridge.mock.calls).toEqual([['manage_companions', { action: 'inspect' }]])
 })
 it('makes all six tools available on a portable host without requesting the Windows adapter', async () => {
   service()
   render(<PluginInstallers portable />)
-  await click('Install creative tools')
+  await screen.findByText('Creative tools ready')
   for (const name of ['Set up Blender','Set up Godot','Open Studio','Open Game Wiki','Open ElevenLabs','Open Meshy']) {
     expect(button(name).disabled).toBe(false)
   }
-  expect(bridge.mock.calls.every(([command]) => ['restore_companions','manage_companions'].includes(command))).toBe(true)
+  expect(bridge.mock.calls).toEqual([['manage_companions', { action: 'inspect' }]])
 })
 it('reports a failed inspection without offering to overwrite unknown files', async () => {
   bridge.mockRejectedValue(new Error('Check package integrity'))
   render(<PluginInstallers />)
   await screen.findByText(/Check package integrity/)
-  expect(screen.queryByText('Install creative tools')).toBeNull()
+  expect(screen.queryByText('Repair creative tools')).toBeNull()
   expect(button('Check installed tools').disabled).toBe(false)
 })

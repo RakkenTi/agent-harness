@@ -3,7 +3,7 @@ mod dictation;
 mod machine;
 mod tray_state;
 mod workspace;
-pub(crate) use workspace::{editor_archive, provider_handoff};
+pub(crate) use workspace::editor_archive;
 pub(crate) use workspace::recover::{creative_action, creative_status, install_offline};
 pub(crate) use adapter_install::adapter_action;
 mod adapter_install;
@@ -326,6 +326,29 @@ fn setup_scope(h:&Harness, project:&Value, change:bool) -> anyhow::Result<()> {
         }
         Ok(())
     })
+}
+
+#[tauri::command]
+async fn creative_account(
+    window: tauri::WebviewWindow,
+    h: State<'_, Harness>,
+    request: crate::creative_accounts::Request,
+) -> Reply {
+    let h = h.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let visible = || window.label() == "main" && window.is_visible().unwrap_or(false)
+            && !h.0.stopping.load(Ordering::Acquire);
+        if !visible() {
+            return Err("Review account access in the main window.".to_owned());
+        }
+        let _operation = ipc(&h, !request.passive())?;
+        crate::creative_accounts::dispatch(request, || {
+            visible() && h.write(|tx| {
+                let settings = tx.get("settings", "global")?;
+                Ok(settings.get("bundledToolsDisabled").is_none_or(|value| value == false))
+            }).unwrap_or(false)
+        })
+    }).await.map_err(|_| "Check account status before trying again.".to_owned())?
 }
 
 #[tauri::command]
@@ -1537,7 +1560,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(crate::page_preview::guarded(tauri::generate_handler![crate::page_preview::open_browser,crate::page_preview::controls::browser_control,workspace::open_workspace,workspace::desktop_tools,workspace::audio::audio_take,workspace::recover::restore_companions,workspace::recover::manage_companions,adapter_install::project_adapter,workspace_ready,maintenance_reply,update_app,snapshot,replay,swarm_history,event_history,worker_files,dispatch,storage,connector,operating_status,release_preview,release_folder,startup,handle_notice,playtest,retry_timing,stop_playtest,save_artifact,recall,terminal,open_external,command_catalog,resolve_mode,preview_route,library,knowledge,addons,roblox,plugin_setup,providers,provider_check,google_status,dictation::windows_dictation,dictation::stop_dictation,local_model,direct_api,crate::hub::hub,review,capabilities,setup_tool,quit,checkpoint::quit_reply,pick_project,refresh_index,list_folder,search_files,preview,attach,media,set_trust,helper_status,helper_action,machine::setup_machine,decline_runtime,crate::panels::detach]))
+        .invoke_handler(crate::page_preview::guarded(tauri::generate_handler![crate::page_preview::open_browser,crate::page_preview::controls::browser_control,workspace::open_workspace,workspace::desktop_tools,workspace::audio::audio_take,workspace::recover::restore_companions,workspace::recover::manage_companions,adapter_install::project_adapter,workspace_ready,maintenance_reply,update_app,snapshot,replay,swarm_history,event_history,worker_files,dispatch,storage,connector,operating_status,release_preview,release_folder,startup,handle_notice,playtest,retry_timing,stop_playtest,save_artifact,recall,terminal,open_external,command_catalog,resolve_mode,preview_route,library,knowledge,addons,roblox,plugin_setup,creative_account,providers,provider_check,google_status,dictation::windows_dictation,dictation::stop_dictation,local_model,direct_api,crate::hub::hub,review,capabilities,setup_tool,quit,checkpoint::quit_reply,pick_project,refresh_index,list_folder,search_files,preview,attach,media,set_trust,helper_status,helper_action,machine::setup_machine,decline_runtime,crate::panels::detach]))
         .build(context);
         match app {
             Ok(app) => app.run(move |app, event| {

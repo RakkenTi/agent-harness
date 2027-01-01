@@ -1,6 +1,7 @@
 //! A narrow set of explicit availability questions. Neither free-form
 //! instructions nor a mention inside a project task can trigger an action.
 use super::{Action, Host, Reply, manage};
+use crate::creative_chat::Account;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -23,17 +24,18 @@ const PLUGINS: [(&str, &str); 6] = [
     ),
     (
         "ElevenLabs",
-        "Prepare voice and sound effects. Review the estimate before a paid request.",
+        "Prepare voice scripts and review exported cue notes.",
     ),
     (
         "Meshy",
-        "Review 3D prototypes and approve any generation budget separately.",
+        "Prepare prompts and review exported 3D models.",
     ),
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::portable::desktop) enum Topic {
     All,
+    Suno,
     Roblox,
     One(usize),
 }
@@ -76,6 +78,9 @@ pub(in crate::portable::desktop) fn topic(text: &str) -> Option<Topic> {
             | "what plugins can you use"
     ) {
         return Some(Topic::All);
+    }
+    if let Some(account) = Account::question(&normalized) {
+        return Some(account_topic(account));
     }
     for suffix in [" plugin status", " status", " capabilities"] {
         if normalized.strip_suffix(suffix).is_some_and(roblox) {
@@ -148,11 +153,17 @@ pub(in crate::portable::desktop) fn topic(text: &str) -> Option<Topic> {
         "godot" => Topic::One(1),
         "studio" | "game studio" | "creative workspace" => Topic::One(2),
         "wiki" | "game wiki" => Topic::One(3),
-        "elevenlabs" | "eleven labs" | "voice studio" => Topic::One(4),
-        "meshy" | "meshy ai" => Topic::One(5),
         name if roblox(name) => Topic::Roblox,
-        _ => return None,
+        _ => account_topic(Account::named(name)?),
     })
+}
+
+fn account_topic(account: Account) -> Topic {
+    match account {
+        Account::Suno => Topic::Suno,
+        Account::ElevenLabs => Topic::One(4),
+        Account::Meshy => Topic::One(5),
+    }
 }
 
 fn describe(status: Option<&Value>, topic: Topic) -> String {
@@ -185,12 +196,29 @@ fn describe(status: Option<&Value>, topic: Topic) -> String {
         _ => "installed and enabled",
     };
     let mut lines = Vec::new();
+    let account_status = |key: &str| {
+        let allowed = status.is_some_and(|v| {
+            v["workspace"] != "removed" && v["tools"] != "removed" && v["disabled"] == false
+                && v["disabledRoutes"].as_array().is_some_and(|held| !held.iter().any(|name| name == key))
+        });
+        Account::plugin(key).map(|account| account.describe(allowed))
+    };
     for (index, (name, capability)) in PLUGINS.into_iter().enumerate() {
         if topic == Topic::All || topic == Topic::One(index) {
             let key = ["blender", "godot", "studio", "wiki", "voice", "mesh"][index];
             let state = availability(matches!(index, 2 | 3), key);
-            lines.push(format!("{name} — {state}. {capability}"));
+            let mut line = format!("{name} — {state}. {capability}");
+            if let Some(summary) = account_status(key) {
+                line.push(' ');
+                line.push_str(&summary);
+            }
+            lines.push(line);
         }
+    }
+    if matches!(topic, Topic::All | Topic::Suno)
+        && let Some(summary) = account_status("suno")
+    {
+        lines.push(format!("Suno — optional account panel. I can help draft descriptions and lyrics. {summary}"));
     }
     lines.push("Use Settings → Plugins to manage these tools. This local check did not contact a provider, verify an account or connect to an editor.".into());
     lines.join("\n")
@@ -257,6 +285,10 @@ mod tests {
         }
         assert_eq!(topic("Is Blender enabled?"), Some(Topic::One(0)));
         assert_eq!(topic("What can you do with Meshy?"), Some(Topic::One(5)));
+        assert_eq!(topic("Am I signed into Suno?"), Some(Topic::Suno));
+        assert_eq!(topic("What can you do with the Suno plugin?"), Some(Topic::Suno));
+        assert_eq!(topic("Eleven Labs login status"), Some(Topic::One(4)));
+        assert_eq!(topic("Is Meshy connected?"), Some(Topic::One(5)));
         for text in [
             "Install Blender",
             "Show me the plugins in src/main.rs",
@@ -313,6 +345,24 @@ mod tests {
         assert!(record(&mut desk, "missing", "Plugin list", "another answer").is_err());
         assert_eq!(desk.revision(&chat)?, 2);
         Ok(())
+    }
+
+    #[test]
+    fn session_status_never_overrides_disabled_or_removed_tools() {
+        let mut status = json!({"workspace":"ready","tools":"ready","runtime":false,
+            "disabled":false,"disabledRoutes":["voice"]});
+        let voice = describe(Some(&status), Topic::One(4));
+        assert!(voice.contains("status unavailable") && !voice.contains("Browser session ·"));
+        for topic in [Topic::Suno, Topic::One(5)] {
+            assert!(describe(Some(&status), topic).contains("Browser session ·"));
+        }
+        status["disabled"] = json!(true);
+        assert!(!describe(Some(&status), Topic::All).contains("Browser session ·"));
+        status["disabled"] = json!(false);
+        status["tools"] = json!("missing");
+        assert!(describe(Some(&status), Topic::Suno).contains("Browser session ·"));
+        status["tools"] = json!("removed");
+        assert!(!describe(Some(&status), Topic::All).contains("Browser session ·"));
     }
 
     #[test]

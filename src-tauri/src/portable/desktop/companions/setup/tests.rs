@@ -153,6 +153,61 @@ fn chat_preserves_opt_out_and_existing_files_and_holds_only_the_selected_route()
 }
 
 #[test]
+fn creative_account_reviews_do_not_launch_or_change_held_routes() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let _change = guard().unwrap();
+    fixture(|desk, base, bundled| {
+        let script = b"fixture, never run";
+        let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+        let manifest = serde_json::to_vec(&json!({"files":{
+            "desktop.pyw":hash(script),
+            "voice-studio/voice_window.py":hash(script),
+            "meshy-prototypes/mesh_window.py":hash(script),
+        }}))?;
+        let pin = hash(&manifest);
+        let pair = [
+            Kit { ..bundled[0] },
+            Kit {
+                pin: &pin,
+                files: &[
+                    ("contents.json", &manifest),
+                    ("desktop.pyw", script),
+                    ("voice-studio/voice_window.py", script),
+                    ("meshy-prototypes/mesh_window.py", script),
+                ],
+                ..bundled[1]
+            },
+        ];
+        pair[1].validate()?;
+        assert!(routes::target("suno").is_none());
+        assert_eq!(routes::suno(desk, base, &pair)?.settings, "creative-suno");
+        kits::restore(base, &pair, false)?;
+        let suno = routes::suno(desk, base, &pair)?;
+        assert!(matches!(suno.effect, Some(Effect::Inspect)));
+        assert_eq!(suno.settings, "creative-suno");
+        for (plugin, settings) in [("voice","creative-elevenlabs"), ("mesh","creative-meshy")] {
+            let route = routes::target(plugin).unwrap();
+            let inspect = |action| routes::inspect(desk, base, &pair, &Job {
+                plugin:plugin.into(), ..job(action)
+            },route);
+            for action in [Goal::Setup, Goal::Configure, Goal::Repair, Goal::Verify] {
+                let review = inspect(action)?;
+                assert!(!review.approval() && matches!(review.effect, Some(Effect::Inspect)));
+                assert_eq!(review.settings, settings);
+            }
+            desk.db.execute("INSERT INTO companion_route_holds(route) VALUES(?)", [plugin])?;
+            let held = inspect(Goal::Repair)?;
+            assert!(held.effect.is_none() && held.settings == "plugins");
+            assert!(blocked(desk, route)?);
+        }
+        preference(desk, Some(true))?;
+        assert!(routes::suno(desk, base, &pair)?.effect.is_none());
+        assert!(preference(desk, None)?);
+        Ok(())
+    })
+}
+
+#[test]
 fn a_replaced_project_cannot_reuse_an_earlier_identity() -> Result<()> {
     fixture(|desk, base, _| {
         let temp = tempfile::tempdir()?;

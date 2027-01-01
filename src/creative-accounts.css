@@ -1,0 +1,209 @@
+.creative-accounts {
+  margin: 14px 0;
+  padding: 15px;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow-wrap: anywhere;
+}
+.creative-accounts .account-heading,
+.creative-accounts .account-balance,
+.creative-accounts .account-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.creative-accounts .account-heading {
+  justify-content: space-between;
+}
+.creative-accounts .account-heading strong {
+  font:
+    600 1.08rem/1.4 'Segoe UI Variable Display',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+.creative-accounts small {
+  display: block;
+  color: var(--muted);
+}
+.creative-accounts .account-heading [role='status'],
+.creative-accounts .account-balance strong {
+  color: var(--sky);
+}
+.creative-accounts button {
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.creative-accounts .account-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 12px;
+  background: var(--nav);
+  border-radius: 11px;
+  padding: 4px;
+}
+.creative-accounts .account-picker button {
+  min-height: 52px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-weight: 600;
+}
+.creative-accounts .account-picker button:is([aria-expanded='true'], :enabled:hover, :focus-visible) {
+  background: var(--card);
+  border-color: var(--line);
+}
+.creative-accounts .account-picker button[aria-expanded='true'] {
+  color: var(--sky);
+  border-color: var(--sky);
+}
+.creative-accounts .account-picker small {
+  font-weight: 400;
+}
+.creative-accounts svg {
+  color: var(--sky);
+  flex-shrink: 0;
+}
+.creative-accounts .account-body,
+.creative-accounts .account-reads,
+.creative-accounts .account-create {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.creative-accounts .account-body {
+  padding-top: 16px;
+}
+.creative-accounts .account-body :is(p, details) {
+  margin: 0;
+}
+.creative-accounts .account-body [role='alert'] {
+  color: var(--error);
+}
+.creative-accounts .account-actions {
+  align-items: center;
+}
+.creative-accounts .account-actions:empty {
+  display: none;
+}
+.creative-accounts .account-actions button:not(.primary),
+.creative-accounts .account-api button {
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.creative-accounts .account-body button:not(.primary):enabled:hover {
+  background: var(--hover);
+}
+.creative-accounts .account-scope,
+.creative-accounts .account-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.creative-accounts .account-check input {
+  width: auto;
+  margin: 4px 0 0;
+  flex-shrink: 0;
+}
+.creative-accounts .account-api,
+.creative-accounts .account-create {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.creative-accounts .account-api > summary {
+  cursor: pointer;
+  color: var(--sky);
+  padding: 3px 0;
+}
+.creative-accounts .account-api > :not(summary) {
+  margin-top: 8px;
+}
+.creative-accounts .account-balance {
+  font-variant-numeric: tabular-nums;
+}
+.creative-accounts .account-list {
+  max-height: min(34vh, 21rem);
+  overflow-y: auto;
+  background: var(--card);
+  border-radius: 9px;
+}
+.creative-accounts .account-list > div {
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.creative-accounts .account-list > div + div {
+  border-top: 1px solid var(--line);
+}
+.creative-accounts .account-list > div > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.creative-accounts .account-list > div > button {
+  flex: none;
+  white-space: nowrap;
+}
+.creative-accounts .account-create > label:not(.account-check),
+.creative-accounts .account-region {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+}
+.creative-accounts .account-create input[type='number'],
+.creative-accounts select {
+  width: 100%;
+  min-width: 0;
+}
+.creative-accounts .account-body :is(select, textarea, input, button) {
+  scroll-margin-block: 8px;
+}
+.creative-accounts .account-create textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  min-height: 4rem;
+  max-height: 15rem;
+}
+.creative-accounts .account-create button {
+  justify-self: start;
+}
+@container (width < 36rem) {
+  .creative-accounts {
+    padding: 11px;
+  }
+  .creative-accounts .account-picker button {
+    justify-content: center;
+    flex-direction: column;
+    padding: 7px 1px;
+    gap: 5px;
+    font-size: 0.92rem;
+    text-align: center;
+  }
+  .creative-accounts .account-picker small {
+    display: none;
+  }
+}
+@container (width < 21rem) {
+  .creative-accounts .account-picker {
+    grid-template-columns: 1fr;
+  }
+  .creative-accounts .account-picker button {
+    justify-content: flex-start;
+    flex-direction: row;
+    min-height: 39px;
+    padding: 6px 10px;
+    gap: 10px;
+  }
+}

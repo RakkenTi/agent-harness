@@ -4,11 +4,13 @@ import { it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor, within, act } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core'
 import { Composer } from '../src/Composer'
+import { consumeCreativeAccount } from '../src/creativeAccountFocus'
 import { emptyDraft, type Draft } from '../src/model'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 afterEach(() => {
   cleanup()
+  consumeCreativeAccount()
   vi.resetAllMocks()
 })
 const status = {
@@ -90,6 +92,53 @@ const card = () => screen.getByRole('region', { name: 'Local plugin setup' })
 async function ready() {
   await waitFor(() => expect(card().getAttribute('aria-busy')).toBe('false'))
 }
+it('routes three independent account reviews only after a settings click, with no provider action', async () => {
+  const destinations: Record<string, string> = { suno: 'suno', voice: 'elevenlabs', mesh: 'meshy' }
+  const calls = native((input) => {
+    if (input.op !== 'plan' || !input.plugin) return
+    return {
+      ...input,
+      title: input.plugin,
+      settings: 'creative-' + destinations[input.plugin],
+      steps: ['Review browser sign-in in Creative tools.'],
+      ticket: input.plugin,
+      expires: Date.now() + 60_000,
+      available: true,
+      needsChange: false,
+      requiresApproval: false,
+      status,
+    }
+  })
+  const { command, send } = setup()
+  submit('Repair Suno, ElevenLabs and Meshy')
+  await ready()
+  expect(calls.filter((input) => input.op === 'plan').map((input) => input.plugin)).toEqual([
+    'suno', 'voice', 'mesh',
+  ])
+  expect(calls.some((input) => input.op === 'apply')).toBe(false)
+  expect(consumeCreativeAccount()).toBeUndefined()
+  expect(command).not.toHaveBeenCalled()
+  for (const provider of ['Suno', 'ElevenLabs', 'Meshy']) {
+    fireEvent.click(within(card()).getByRole('button', { name: 'Review ' + provider + ' account' }))
+    expect(command).toHaveBeenLastCalledWith('plugins')
+    expect(consumeCreativeAccount()).toBe(provider.toLowerCase())
+    expect(consumeCreativeAccount()).toBeUndefined()
+  }
+  expect(vi.mocked(invoke).mock.calls.every(([name]) => name === 'plugin_setup')).toBe(true)
+  expect(send).not.toHaveBeenCalled()
+})
+it('routes an explicit key setup to the matching panel without forwarding typed values', async () => {
+  native()
+  const { command, send } = setup()
+  submit('Configure ElevenLabs with API key EXAMPLE_ONLY')
+  await ready()
+  expect(vi.mocked(invoke).mock.calls).toEqual([])
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.click(within(card()).getByRole('button', { name: 'Review ElevenLabs account' }))
+  expect(command).toHaveBeenCalledWith('plugins')
+  expect(consumeCreativeAccount()).toBe('elevenlabs')
+  expect(document.body.textContent).not.toContain('EXAMPLE_ONLY')
+})
 it('proposes local changes without a provider, applies only one ticket, and refreshes remaining approvals', async () => {
   const calls = native()
   const { send, unmount } = setup()

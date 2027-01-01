@@ -5,6 +5,7 @@
   "wiki": ["wiki", "game wiki"],
   "voice": ["elevenlabs", "eleven labs", "voice studio", "voice tools", "voice plugin"],
   "mesh": ["meshy", "meshy ai", "mesh plugin"],
+  "suno": ["suno", "suno ai"],
   "roblox": ["roblox", "roblox studio", "roblox studio controls", "roblox studio bridge", "studio bridge"],
   "rojo": ["rojo", "rojo server", "rojo sync", "roblox rojo"],
   "open-cloud": ["open cloud", "roblox open cloud", "roblox cloud"],

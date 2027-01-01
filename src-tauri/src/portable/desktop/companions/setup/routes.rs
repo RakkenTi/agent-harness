@@ -85,6 +85,40 @@ fn display(
         "connected":"No connection checked","verified":if ready {"Local package files only"}else{"Incomplete"}})
 }
 
+fn account_review(decision: &mut Decision, account: Account) {
+    decision.effect = Some(Effect::Inspect);
+    decision.settings = account.settings();
+    decision.status["enabled"] = json!("Browser access available");
+    decision.status["configured"] = json!("Optional browser sign-in");
+    decision.status["connected"] = json!(account.summary());
+    decision.steps.push(account.guidance().into());
+}
+
+// Suno is a Settings panel only. No Launch target, route hold, package
+// restore or account command may be inferred from an account request.
+pub(super) fn suno(desk: &Desk, base: &Profile<'_>, kits: &[Kit<'_>; 2]) -> Result<Decision> {
+    let statuses = states(base, kits)?;
+    let ready = statuses == [Status::Ready; 2];
+    let disabled = preference(desk, None)?;
+    let held = holds(desk)?.iter().any(|key| key == "suno");
+    let mut decision = Decision {
+        title: "Suno".into(),
+        settings: "plugins",
+        steps: vec![],
+        effect: None,
+        status: display(statuses, disabled, held, ready, true, false),
+        revision: json!([statuses, disabled, held, kits[0].pin, kits[1].pin]),
+    };
+    decision.status["installed"] = json!("Built-in account panel");
+    if !statuses.contains(&Status::Removed) && !disabled && !held {
+        account_review(&mut decision, Account::Suno);
+        decision.status["verified"] = json!("Local session status only");
+    } else {
+        decision.steps.push("Review the shared creative tools first. Existing files, removals and disabled settings are unchanged.".into());
+    }
+    Ok(decision)
+}
+
 pub(super) fn inspect(
     desk: &Desk,
     base: &Profile<'_>,
@@ -117,12 +151,22 @@ pub(super) fn inspect(
         status: display(statuses, disabled, held, ready, runtime, editor),
         revision: json!([statuses, disabled, held, runtime, kits[0].pin, kits[1].pin]),
     };
-    let account = matches!(job.plugin.as_str(), "voice" | "mesh");
-    if account {
-        result.status["connected"] = json!("Not checked offline");
-        if ready && runtime {
-            result.status["configured"] = json!("Masked key prompt per operation");
+    let account = Account::plugin(&job.plugin);
+    if let Some(account) = account
+        && !disabled && !held && !statuses.contains(&Status::Removed)
+        && !matches!(job.action, Goal::Enable | Goal::Disable)
+    {
+        account_review(&mut result, account);
+        if job.action == Goal::Repair && statuses.contains(&Status::Missing)
+            && !statuses.iter().any(|s| matches!(s, Status::Changed | Status::Conflict))
+            && kits[index].contains(entry)
+        {
+            result.effect = Some(Effect::Restore);
+            result.steps.push("Separate file repair restores missing shared packages only. Existing files and account preferences stay unchanged.".into());
+        } else if !ready || !runtime {
+            result.steps.push("The optional key helper needs verified local files and a desktop runtime. Existing files are unchanged.".into());
         }
+        return Ok(result);
     }
     let step = match job.action {
         Goal::Disable if held => "Launches of this tool are already disabled.",
@@ -146,7 +190,7 @@ pub(super) fn inspect(
             result.effect = Some(Effect::Restore);
             "Restore only missing shared creative-tool folders from the app’s verified files. Keep all existing files and launch preferences. No tool will open."
         }
-        Goal::Repair if !editor && !account => {
+        Goal::Repair if !editor && account.is_none() => {
             "Both creative-tool packages match this desktop. No file repair is necessary."
         }
         Goal::Verify if !ready => {
@@ -188,6 +232,7 @@ pub(super) fn inspect(
         _ if held => {
             "This tool is disabled. Ask to enable it separately before setup. No launch preference was changed."
         }
+        _ if account.is_some() => "Review this account in Creative tools. No helper was launched.",
         _ if !runtime && (ready || !cfg!(target_os = "macos") || index == 0) => {
             if index == 0 {
                 "The operating system browser launcher is unavailable."
@@ -214,9 +259,6 @@ pub(super) fn inspect(
                 }
                 "godot" => {
                     "Choose the Godot project in the setup window. Review and approve the add-on there, then enable it in Godot."
-                }
-                "voice" | "mesh" => {
-                    "Use the masked key prompt inside the tool for each operation. No account or paid request starts during setup."
                 }
                 _ => {
                     "Your default browser opens a verified local page. Choose any files to work with there."
@@ -272,6 +314,7 @@ pub(super) fn execute(
             "Restored the missing creative-tool files and preserved every launch preference."
         }
         Effect::Open | Effect::RestoreAndOpen => {
+            ensure!(Account::plugin(&job.plugin).is_none(), STALE);
             let mut cmd = prepare(base, kits, route, blocked(desk, route)?)?;
             recheck()?;
             let mut child = cmd.spawn()?;
@@ -281,9 +324,6 @@ pub(super) fn execute(
             match job.plugin.as_str() {
                 "blender" | "godot" => {
                     "Started the editor setup window. Select the intended destination and use Verify there. Editor installation and activation remain unconfirmed."
-                }
-                "voice" | "mesh" => {
-                    "Started the local tool. Complete account setup there. No paid operation was requested."
                 }
                 _ => {
                     "Sent the verified local page to the browser launcher. Browser rendering has not been checked."
@@ -304,6 +344,6 @@ pub(super) fn execute(
     if !matches!(effect, Effect::Inspect) {
         invalidate();
     }
-    let status = inspect(desk, base, kits, job, route)?.status;
-    Ok(json!({"summary":summary,"status":status,"settings":"plugins"}))
+    let after = inspect(desk, base, kits, job, route)?;
+    Ok(json!({"summary":summary,"status":after.status,"settings":after.settings}))
 }

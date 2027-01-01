@@ -213,6 +213,30 @@ fn manage(host: &Host, action: Action) -> Reply<Value> {
 }
 
 #[tauri::command]
+pub(super) async fn creative_account(
+    window: WebviewWindow,
+    local: State<'_, Host>,
+    request: crate::creative_accounts::Request,
+) -> Reply<Value> {
+    use crate::creative_accounts::Provider;
+    let host = local.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        current(&window, &host)?;
+        let route = match request.provider {
+            Provider::Suno => "suno",
+            Provider::ElevenLabs => "voice",
+            Provider::Meshy => "mesh",
+        };
+        crate::creative_accounts::dispatch(request, || {
+            if current(&window, &host).is_err() { return false; }
+            let Ok(desk) = host.desk() else { return false; };
+            preference(&desk, None).is_ok_and(|disabled| !disabled)
+                && setup::holds(&desk).is_ok_and(|holds| !holds.iter().any(|id| id == route))
+        })
+    }).await.map_err(|_| "Check account status before trying again.".to_owned())?
+}
+
+#[tauri::command]
 pub(super) async fn manage_companions(
     window: WebviewWindow,
     action: Action,

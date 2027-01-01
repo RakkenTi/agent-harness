@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useId, useState } from 'react'
 import type { Options, Run } from './model'
 
-type Decision = { count: number; editing: boolean; reason: string; local?: 'connector' }
+type Decision = { count: number; editing: boolean; reason: string; local?: 'connector' | 'account' }
 
 export function useRoutePreview(text: string, options: Options, limit: number) {
   const { mode, count, access, strategy, strategySlots, robloxTeam } = options
@@ -17,7 +17,7 @@ export function useRoutePreview(text: string, options: Options, limit: number) {
           text, options: { mode, count, access, strategy, strategySlots,
             ...(robloxTeam ? { robloxTeam, route: 'queue' } : {}) }, limit,
         })
-        if (current && (route?.count || route?.local === 'connector')) record({ ...route, key })
+        if (current && (route?.count || route?.local === 'connector' || route?.local === 'account')) record({ ...route, key })
       } catch {
         // Dispatch checks the real request. Never infer a route when preview is unavailable.
         if (current) record(undefined)
@@ -48,6 +48,7 @@ export function RouteStatus({ preview, run, root, project, open, directing }: {
   const name = project || root?.split(/[\\/]/).filter(Boolean).pop()
   if (!name && !route && !directing) return <span className="grow" />
   const label = preview?.local === 'connector' ? 'Connector lookup · No model' :
+    preview?.local === 'account' ? 'Account status · No model' :
     route && ((route.count > 1 ? 'Swarm ×' + route.count : 'Solo') +
     (route.editing ? ' · Isolated changes' : ' · Read only'))
   const detail = directing ? 'Message to the selected worker' : label

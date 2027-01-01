@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { Box, Boxes, Gamepad2, Library, Clapperboard, AudioLines } from 'lucide-react'
 import type { CompanionStatus } from './CompanionRecovery'
+import { CreativeAccounts } from './CreativeAccounts'
 import './plugin-installers.css'
 
 const icons = { blender: Box, godot: Gamepad2, studio: Clapperboard, wiki: Library, voice: AudioLines, mesh: Boxes }
@@ -14,7 +15,7 @@ const tools = [
   ['desktop_tools', 'mesh', 'Open Meshy', 'Review a 3D prototype or configure a separate generation budget.'],
 ] as const
 
-export function PluginInstallers({ portable = false }: { portable?: boolean }) {
+export function PluginInstallers({ portable = false, active = true }: { portable?: boolean; active?: boolean }) {
   const [kits, setKits] = useState<CompanionStatus & { disabledRoutes?: string[] }>()
   const [busy, setBusy] = useState(false)
   const [badKit, kitError] = useState('')
@@ -49,7 +50,9 @@ export function PluginInstallers({ portable = false }: { portable?: boolean }) {
     try {
       if (command) await invoke(command, args)
     } catch (error) {
-      report(String(error))
+      report(command === 'desktop_tools' && (args?.target === 'voice' || args?.target === 'mesh')
+        ? 'The account helper did not confirm it opened. Check the installed tools before trying again.'
+        : String(error))
     } finally {
       await refresh()
       locked.current = false
@@ -70,6 +73,12 @@ export function PluginInstallers({ portable = false }: { portable?: boolean }) {
     <div className="plugin-installers" aria-busy={busy}>
       <section className="plugin" aria-label="Creative tools">
         <div className="row"><strong>Creative tools</strong><small role="status">{badKit ? 'Check failed' : status}</small></div>
+        {active && <CreativeAccounts
+          enabled={!!kits && !kits.disabled && !removed && !badKit}
+          held={portable ? kits?.disabledRoutes : undefined}
+          helpersReady={!!(ready && kits.runtime) && !busy}
+          openHelper={(target) => void run('desktop_tools', { inspect: false, target })}
+        />}
         {badKit && <p role="alert">{badKit}</p>}
         {kits && <>
           <p>All six tools come with the app. Editor setup, account access and paid requests each need separate approval.</p>

@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Project } from './model'
+import { requestCreativeAccount, type CreativeProvider } from './creativeAccountFocus'
 import {
+  accountDestination,
   pluginSetupIntent,
   safeSetupLine,
   type SetupAccess,
@@ -62,6 +64,11 @@ const actions = {
   enable: 'Enable',
   disable: 'Disable',
 }
+const accounts: Record<string, CreativeProvider> = {
+  'creative-suno': 'suno',
+  'creative-elevenlabs': 'elevenlabs',
+  'creative-meshy': 'meshy',
+}
 const settings: Record<string, string> = {
   plugins: 'Plugin settings',
   roblox: 'Roblox Studio',
@@ -70,6 +77,9 @@ const settings: Record<string, string> = {
   'roblox-rojo': 'Rojo',
   connector: 'Connector',
   tools: 'Tool setup',
+  'creative-suno': 'Review Suno account',
+  'creative-elevenlabs': 'Review ElevenLabs account',
+  'creative-meshy': 'Review Meshy account',
 }
 
 function display(value: unknown) {
@@ -82,7 +92,7 @@ function destination(job: SetupJob) {
   if (job.plugin === 'rojo') return 'roblox-rojo'
   if (job.plugin === 'roblox') return 'roblox'
   if (job.plugin === 'connector') return 'connector'
-  return 'plugins'
+  return accountDestination(job.plugin) ?? 'plugins'
 }
 
 function validStatus(status: Status) {
@@ -270,7 +280,9 @@ export function usePluginSetup({
         rows,
         note:
           mode === 'read' && parsed.jobs.some((job) => job.action !== 'verify')
-            ? 'Read only. I can check status here. To make changes, review project access and choose Isolated changes in Work mode.'
+            ? portable || parsed.jobs.every((job) => accountDestination(job.plugin))
+              ? 'Read only. I can check status here. Review any changes separately in Settings.'
+              : 'Read only. I can check status here. To make changes, review project access and choose Isolated changes in Work mode.'
             : undefined,
       }
       save(next)
@@ -314,8 +326,14 @@ export function usePluginSetup({
 
   function settingsButton(name?: string) {
     if (!name || !Object.hasOwn(settings, name)) return null
+    const open = () => {
+      if (Object.hasOwn(accounts, name)) {
+        requestCreativeAccount(accounts[name])
+        onOpen('plugins')
+      } else onOpen(name)
+    }
     return (
-      <button type="button" disabled={busy} onClick={() => onOpen(name)}>
+      <button type="button" disabled={busy} onClick={open}>
         {settings[name]}
       </button>
     )

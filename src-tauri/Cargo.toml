@@ -1,6 +1,6 @@
 [package]
 name = "agent-workspace"
-version = "1.0.3"
+version = "1.0.4"
 license = "MIT"
 edition = "2024"
 default-run = "agent-workspace"
@@ -32,6 +32,9 @@ rusqlite = { version = "0.37", features = ["bundled", "backup", "serde_json"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 sha2 = "0.10"
 base64 = "0.22"
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "native-tls-no-alpn"] }
+url = "2"
+zeroize = "1"
 regex = "1"
 ignore = "0.4"
 same-file = "1"

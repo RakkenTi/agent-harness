@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Account access · Agent Harness Desktop</title>
+<style>
+:root { color-scheme: light dark; font: 112.5%/1.6 system-ui, sans-serif; color:#172634; background:#f3f5f6; }
+main { max-width:36rem; margin:clamp(2rem,10vh,7rem) auto; padding:0 1.25rem; }
+small { font-size:.84rem; font-weight:650; letter-spacing:.04em; }
+h1 { font-size:clamp(2rem,6vw,3rem); line-height:1.12; letter-spacing:-.04em; margin:.5em 0; }
+h2 { font-size:1.2rem; margin:1.6em 0 .4em; }
+nav { display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; margin-top:2rem; border-top:1px solid; padding-top:1rem; }
+a { color:#075985; text-underline-offset:.18em; }
+@media(prefers-color-scheme:dark){ :root{ color:#e8edf2; background:#141c24; } a { color:#94deff; } }
+</style>
+</head>
+<body><main>
+<small>Agent Harness Desktop</small>
+<h1>Connecting your account</h1>
+<p>Agent Harness is an independent, open-source desktop app. You can connect Suno, ElevenLabs or Meshy from <strong>Settings → Plugins → Creative tools</strong>.</p>
+<h2>Review what you allow</h2>
+<p>Start sign-in from your installed app. Check the provider, account, workspace and permissions in your browser. Cancel if you did not start this request or the permissions look wrong. Enter credentials only on the provider’s sign-in page.</p>
+<h2>Where your information goes</h2>
+<p>The provider returns the sign-in result to the app on your own computer. This site hosts a public client description and receives no sign-in result. The desktop keeps its access token in memory. The app contacts the chosen service for the account actions you request. Creation can spend credits and needs separate approval.</p>
+<h2>End access</h2>
+<p>Disconnect from Creative tools or fully quit the app to clear its local session. Use the provider’s connected-app settings to review or revoke access there.</p>
+<nav aria-label="Resources">
+<a href="https://github.com/RakkenTi/agent-harness">Source code</a>
+<a href="https://github.com/RakkenTi/agent-harness/releases">Downloads</a>
+<a href="oauth/client.json">Public client identity</a>
+</nav>
+</main></body>
+</html>

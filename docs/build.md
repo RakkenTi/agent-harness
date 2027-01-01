@@ -1,6 +1,6 @@
 # Build and test Agent Harness Desktop
 
-Use a clean checkout on the target operating system. Install the [Tauri 2 build prerequisites](https://v2.tauri.app/start/prerequisites/), stable Rust, Node.js 24, Git and Python with Tk. Use a clean Python 3.14 environment on Windows x64 or macOS arm64. Linux needs the distribution Python 3.11+ with Tk (`python3-tk` or `python3-tkinter`), `xdg-utils` and `gio`. Windows builds also need the MSVC toolchain. The installer needs PowerShell 7, the .NET Framework compiler and NSIS 3.
+Use a clean checkout on the target operating system. Install the [Tauri 2 build prerequisites](https://v2.tauri.app/start/prerequisites/), stable Rust, Node.js 24, Git and Python with Tk. Use a clean Python 3.14 environment on Windows x64 or macOS arm64. Linux needs OpenSSL development headers (`libssl-dev` or `openssl-devel`), `pkg-config`, the distribution Python 3.11+ with Tk (`python3-tk` or `python3-tkinter`), `xdg-utils` and `gio`. Windows builds also need the MSVC toolchain. The installer needs PowerShell 7, the .NET Framework compiler and NSIS 3.
 
 ## Prepare the creative tools
 
@@ -54,8 +54,8 @@ Use an ordinary user account. Some tests create isolated Git repositories and te
 
 ```powershell
 ./scripts/windows-build.ps1
-./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.3 -OutDir dist/windows
-python -B scripts/release-package.py windows 1.0.3
+./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.4 -OutDir dist/windows
+python -B scripts/release-package.py windows 1.0.4
 ```
 
 The build script remaps local source paths. The installer packager checks the executable and bundles the two license documents. Run `scripts/windows-test.ps1` on a disposable Windows test host for setup, recovery and uninstall checks. Both installer scripts accept `-MakeNSIS` with the full path to a trusted NSIS compiler.
@@ -70,9 +70,9 @@ Run the matching packaging command on that same host with an empty target output
 
 | Target host | Command |
 | --- | --- |
-| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.3` |
-| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.3` |
-| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.3` |
+| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.4` |
+| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.4` |
+| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.4` |
 
 The packaging tools verify each package before writing its checksum. The macOS packaging step applies an ad hoc signature for local code integrity. Local builds use manual updates by default.
 

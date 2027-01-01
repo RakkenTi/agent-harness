@@ -17,6 +17,17 @@ export type SetupRequest = {
 const names = Object.keys(catalog) as PluginKey[]
 const creative: PluginKey[] = ['godot', 'blender', 'studio', 'wiki', 'voice', 'mesh']
 const companions = new Set<PluginKey>(['studio', 'wiki', 'voice', 'mesh'])
+// Suno is an optional account integration. It has no separate bundled package
+// to repair and must never inherit the six tools' enable/disable operations.
+const bundles = names.filter((plugin) => plugin !== 'suno')
+const serviceNames = { voice: 'elevenlabs', mesh: 'meshy', suno: 'suno' } as const
+const accountDirective =
+  /^(?:(?:how (?:can|do) i|help me) )?(?:(?:sign|log) ?(?:me )?(?:in(?:to)?|out(?: of)?)|reconnect|disconnect|link|unlink)\b/
+const accountRead = /\b(?:balances?|credits?|library|voices|recent tasks|songs)\b/
+
+export function accountDestination(plugin: PluginKey) {
+  if (plugin === 'suno' || plugin === 'voice' || plugin === 'mesh') return 'creative-' + serviceNames[plugin]
+}
 
 const verb =
   /^(set up|setup|install|reinstall|configure|reconfigure|connect|repair|fix|restore|diagnose|inspect|verify|check|test|validate|enable|disable|turn on|turn off)\b/
@@ -153,9 +164,22 @@ export function pluginSetupIntent(
   inventory?: SetupInventory,
 ): SetupRequest | undefined {
   const sample = text.slice(0, 4096)
-  const cleaned = normalize(sample)
+  let cleaned = normalize(sample)
     .replace(/^\/plugins?\s+/, '')
     .replace(prefix, '')
+  const service = /\b(?:suno|eleven ?labs|voice studio|meshy)\b/.test(cleaned)
+  const signIn = service && accountDirective.test(cleaned)
+  if (signIn) cleaned = cleaned.replace(accountDirective, 'configure')
+  if (service && accountRead.test(cleaned)) {
+    cleaned = cleaned.replace(/^(?:what(?:'s| is| are)|show(?: me)?|list|view|get|read|open)\b/, 'verify')
+  }
+  if (service && !safeSetupLine(sample)) {
+    const selected = (Object.keys(serviceNames) as (keyof typeof serviceNames)[]).filter((plugin) =>
+      catalog[plugin].some((name) => cleaned.includes(name)),
+    )
+    const destination = selected.length === 1 ? accountDestination(selected[0]) : 'plugins'
+    return { jobs: [], issue: 'sensitive', destination }
+  }
   if (!verb.test(cleaned) && !/^get .+ (?:working|ready)[.!?]*$/.test(cleaned)) return
   const table = aliases(profile, inventory)
   const hasObject =
@@ -177,7 +201,8 @@ export function pluginSetupIntent(
   if (
     /^(?:check|read|verify)\b/.test(cleaned) &&
     /\b(?:tasks|task list|queue|requests|designs|library)\b/.test(cleaned) &&
-    /\b(?:connector|linked source|from)\b/.test(cleaned)
+    /\b(?:connector|linked source|from)\b/.test(cleaned) &&
+    !service
   )
     return
   if (text.length > 4096) return { jobs: [], issue: 'long' }
@@ -232,6 +257,9 @@ export function pluginSetupIntent(
       continue
     const { targets, rest, ambiguous } = subjects(body, table)
     if (ambiguous) return { jobs: [], issue: 'ambiguous', destination: portable ? 'tools' : 'plugins' }
+    const accountOnly =
+      targets.length > 0 && targets.every((t) => ['voice', 'mesh', 'suno', 'open-cloud'].includes(t.plugin))
+    if (signIn && !accountOnly) return { jobs: [], issue: 'unclear' }
     // A normal request about a project, a scene or a source file belongs
     // to the worker. Do not treat the name of the editor as its subject.
     if (
@@ -244,15 +272,17 @@ export function pluginSetupIntent(
         )) ||
       /\b(?:godot|blender|roblox(?: studio)?) (?:project|game|scene|code|scripts?|files?|tests?)\b/.test(body)
     ) {
-      return jobs.length ? { jobs: [], issue: 'unclear' } : undefined
+      return signIn || jobs.length ? { jobs: [], issue: 'unclear' } : undefined
     }
     const creativeGroup = /\b(?:creative|bundled) (?:tools|plugins|integrations)\b/.test(rest)
     const all =
       /\b(?:plugins|integrations|extensions|add ons)\b/.test(rest) ||
       /\b(?:all|any|every|each)\b.*\b(?:plugin|integration|extension|add on)\b/.test(rest)
-    const accountOnly =
-      targets.length > 0 && targets.every((t) => ['voice', 'mesh', 'open-cloud'].includes(t.plugin))
-    const subject = accountOnly ? rest.replace(/\b(?:accounts?|sign in|signin|log in|login|authentication)\b/g, '') : rest
+    let subject = accountOnly
+      ? rest.replace(/\b(?:accounts?|sign(?:ed)? ?in|log(?:ged)? ?in|authentication|browser|session|via|using|into|from|through)\b/g, '')
+      : rest
+    const accountRequest = accountOnly && targets.every((t) => accountDestination(t.plugin))
+    if (accountRequest && action === 'verify') subject = subject.replace(new RegExp(accountRead, 'g'), '')
     const extras = subject
       .replace(
         /\b(?:the|a|an|my|this|these|that|our|and|or|also|please|both|in|for|on|of|with|to|is|are|if|here|me|you|us|project|workspace|machine|computer|pc|device|desktop|editor|harness|agent|app|locally|local|offline|now|all|any|every|each|available|installed|broken|damaged|unavailable|missing|existing|enabled|connected|properly|correctly|again|fully|ready|working|works?|setup|configuration|status|connection|settings|health|functioning|only|creative|bundled|tools|plugins?|integrations?|extensions?|add ons?)\b/g,
@@ -260,6 +290,7 @@ export function pluginSetupIntent(
       )
       .replace(/[\s,&+;.!?]+/g, '')
     if (extras) {
+      if (signIn) return { jobs: [], issue: 'unclear' }
       if (pluginWord.test(body) || targets.some((t) => t.plugin === 'mcp'))
         return { jobs: [], issue: !inventory ? 'inventory' : 'unclear' }
       return jobs.length ? { jobs: [], issue: 'unclear' } : undefined
@@ -269,9 +300,14 @@ export function pluginSetupIntent(
       if (pluginWord.test(body) || jobs.length) return { jobs: [], issue: 'unclear' }
       return
     }
-    const group = creativeGroup || portable ? creative : names
+    const group = creativeGroup || portable ? creative : bundles
     const chosen = broad ? group.map((plugin) => ({ plugin })) : targets
-    const op = pending ?? action
+    let op = pending ?? action
+    // "Disable my account" asks for a session review. It is never authority
+    // to disable a bundled tool or change the shared desktop preference.
+    if (accountRequest && (op === 'enable' || op === 'disable') && /\b(?:accounts?|session|login|sign in)\b/.test(rest)) {
+      op = 'configure'
+    }
     pending = undefined
     for (const target of chosen) {
       if (!merge(jobs, { ...target, action: op, ...(broad ? { broad: true } : {}) })) {
@@ -281,7 +317,7 @@ export function pluginSetupIntent(
   }
   if (!jobs.length) return { jobs: [], issue: 'unclear' }
   // A group repair needs one shared package check. Explicit requests can
-  // open different account helpers, even when the same packages are intact.
+  // review different accounts, even when the same packages are intact.
   const namedRepair = jobs.some(
     (job) => job.action === 'repair' && !job.broad && companions.has(job.plugin),
   )

@@ -1,7 +1,8 @@
 import packages from './plugins.json'
 import type { Project } from './model'
 import type { Context } from './App'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { creativeAccountEvent } from './creativeAccountFocus'
 import { Addons } from './Addons'
 import { LocalPackages } from './LocalPackages'
 import { PluginInstallers } from './PluginInstallers'
@@ -33,6 +34,12 @@ export function Plugins({ ctx, page = false }: { ctx: Context; page?: boolean })
   const [expanded, setExpanded] = useState(page)
   const creative = import.meta.env.VITE_OFFLINE_WORKSPACE === '1' && import.meta.env.VITE_DESKTOP_TOOLS === '1'
   const [tab, select] = useState(creative ? 'Creative tools' : 'Project integrations')
+  useEffect(() => {
+    if (!page || !creative) return
+    const focus = () => select('Creative tools')
+    window.addEventListener(creativeAccountEvent, focus)
+    return () => window.removeEventListener(creativeAccountEvent, focus)
+  }, [page, creative])
   const tabs = [...(creative ? ['Creative tools'] : []), 'Project integrations', 'Install packages', 'MCP extensions']
   const provider=p.provider
   const catalog=[...packages]
@@ -74,7 +81,7 @@ export function Plugins({ ctx, page = false }: { ctx: Context; page?: boolean })
           onClick={()=>select(name)}>{name}</button>)}
       </nav>}
       <div hidden={page && tab!=='Creative tools'}>
-        {expanded && creative && <PluginInstallers key={'creative-' + p.id} />}
+        {expanded && creative && <PluginInstallers key={'creative-' + p.id} active={!page || tab==='Creative tools'} />}
         {page && p.kind==='Roblox' && <button onClick={()=>enabled(p,'roblox') ? ctx.panel('roblox') : select('Project integrations')}>
           {enabled(p,'roblox') ? 'Open Roblox Studio controls' : 'Review Roblox permissions'}
         </button>}

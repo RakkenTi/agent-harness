@@ -26,6 +26,8 @@ On Windows, inspect an assignment in **Activity** and use **Ask in side chat** f
 
 ## Use the six creative tools
 
+For optional online work, go to **Settings → Plugins → Creative tools**. Choose **Suno**, **ElevenLabs** or **Meshy** under **Creative accounts** and sign in through your browser. Review the requested permissions and any estimate before approving creation. The [account guide](docs/creative-accounts.md) explains what each service can do, how to disconnect and when to use the separate API key helpers.
+
 The app prepares all six tools locally on first launch or upgrade. Open **Settings → Plugins** to use Studio or Game Wiki, set up Blender or Godot, or open ElevenLabs or Meshy. Editor add-ons still need installation and activation in their editor. Paid generation requires separate approval. Disabled or removed tools stay off. See the [tool guides](companions/README.md).
 
 Ask “What can you do with the Godot plugin?” to check what the desktop can tell you locally. A verified installation alone cannot establish that an editor or provider is connected. No account, network request or generation is needed for this status check.
@@ -48,7 +50,7 @@ Open a trusted Roblox project, choose **Roblox Studio controls** and select the 
 
 ## Release policy
 
-Version 1.0.3 uses the existing 1.0.x profile. Windows users on the official 1.0.2 build can choose **Settings → App updates → Check now**. Automatic updates use a signed catalog and wait until the app is idle. Earlier versions need a one-time manual upgrade. Back up your closed profile before upgrading. Existing preferences carry over.
+Version 1.0.4 uses the existing 1.0.x profile. Windows users on the official 1.0.2 and 1.0.3 builds can choose **Settings → App updates → Check now**. Automatic updates use a signed catalog and wait until the app is idle. Earlier versions need a one-time manual upgrade. Back up your closed profile before upgrading. Existing preferences carry over.
 
 The [installation guide](docs/install.md) covers verification and recovery. Manual downloads include SHA-256 checksums and have no publisher code signature. The Apple silicon bundle has an ad hoc signature and is unnotarized. Linux and macOS use manual upgrades. Keep the operating system's trust settings in place.
 

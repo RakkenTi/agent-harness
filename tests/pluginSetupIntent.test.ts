@@ -168,6 +168,34 @@ it('keeps the Windows package hold shared across named repairs', () => {
   expect(parse('Disable ElevenLabs and repair Meshy')?.issue).toBe('conflict')
   expect(parse('Enable ElevenLabs and Meshy')?.jobs).toEqual([{ plugin: 'voice', action: 'enable' }])
 })
+it.each([false, true])('keeps browser accounts separate from local package actions (portable=%s)', (portable) => {
+  for (const [text, plugin, action] of [
+    ['Sign in to Suno', 'suno', 'configure'],
+    ['How do I log into Eleven Labs?', 'voice', 'configure'],
+    ['Please sign me in to my Meshy account', 'mesh', 'configure'],
+    ['Verify Suno sign-in offline', 'suno', 'verify'],
+    ['Connect Suno via my browser', 'suno', 'configure'],
+    ['Repair my ElevenLabs login', 'voice', 'repair'],
+    ['Disconnect my Meshy session', 'mesh', 'configure'],
+    ['Disable the ElevenLabs account', 'voice', 'configure'],
+    ['Show my Suno library', 'suno', 'verify'],
+    ['What is my Meshy balance?', 'mesh', 'verify'],
+    ['Check my recent tasks from Meshy', 'mesh', 'verify'],
+    ['List my ElevenLabs voices', 'voice', 'verify'],
+  ]) {
+    expect(parse(text, undefined, portable)?.jobs, text).toEqual([{ plugin, action }])
+  }
+  const named = parse('Repair Suno, ElevenLabs and Meshy', undefined, portable)
+  expect(named?.jobs.map((j) => j.plugin)).toEqual(['suno', 'voice', 'mesh'])
+  expect(parse('Enable all plugins', undefined, portable)?.jobs.some((j) => j.plugin === 'suno')).toBe(false)
+  expect(parse('Sign in to Suno and run this job', undefined, portable)?.issue).toBe('unclear')
+  expect(parse('Configure a Meshy model for game use', undefined, portable)).toBeUndefined()
+  expect(parse('Check the spelling of these Suno lyrics', undefined, portable)).toBeUndefined()
+  for (const [provider, target] of [['Suno', 'suno'], ['Eleven Labs', 'elevenlabs'], ['Meshy', 'meshy']]) {
+    const ignored = parse('Sign in to ' + provider + ' using password EXAMPLE', undefined, portable)
+    expect(ignored).toEqual({ jobs: [], issue: 'sensitive', destination: 'creative-' + target })
+  }
+})
 it('keeps named checks independent from group repairs and routes account recovery locally', () => {
   for (const portable of [true, false]) {
     const rows = parse('Repair all creative tools and verify Meshy', undefined, portable)?.jobs

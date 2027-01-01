@@ -1,6 +1,7 @@
 //! User-initiated capability questions. Never grant access, launch a helper,
 //! check a credential or put an extension's free-form text in a worker prompt.
 use crate::{
+    creative_chat::Account,
     intent::Options,
     policy::{Operation, Policy},
     store::*,
@@ -21,6 +22,7 @@ enum Topic {
     Wiki,
     Voice,
     Mesh,
+    Suno,
     Files,
     Inventory,
     Portable,
@@ -50,15 +52,17 @@ fn alias(name: &str) -> Option<Topic> {
         "blender" => Blender,
         "studio" | "game studio" | "creative workspace" => Studio,
         "wiki" | "game wiki" => Wiki,
-        "elevenlabs" | "eleven labs" | "voice studio" => Voice,
-        "meshy" | "meshy ai" => Mesh,
         "output checklist" => Files,
         "asset inventory" | "local.inventory" => Inventory,
         "portable filenames" | "local.portable" => Portable,
         "mcp" | "offline mcp" | "mcp tools" | "mcp extensions" | "offline mcp extensions" => Mcp,
         "adapter" | "project adapter" | "project provider" => Adapter,
         "connector" | "project connector" | "linked source" => Connector,
-        _ => return None,
+        _ => match Account::named(name)? {
+            Account::ElevenLabs => Voice,
+            Account::Meshy => Mesh,
+            Account::Suno => Suno,
+        },
     })
 }
 
@@ -149,6 +153,13 @@ fn question(text: &str) -> Option<String> {
     ) {
         return Some("plugins".into());
     }
+    if let Some(account) = Account::question(&text) {
+        return Some(match account {
+            Account::Suno => "suno",
+            Account::ElevenLabs => "elevenlabs",
+            Account::Meshy => "meshy",
+        }.to_owned());
+    }
     for suffix in [" plugin status", " status", " capabilities"] {
         if let Some(name) = text.strip_suffix(suffix)
             && matches!(alias(name), Some(Roblox | Rojo | OpenCloud))
@@ -157,6 +168,10 @@ fn question(text: &str) -> Option<String> {
         }
     }
     subject(&text).map(str::to_owned)
+}
+
+pub(crate) fn creative_question(text: &str) -> bool {
+    question(text).as_deref().and_then(Account::named).is_some()
 }
 
 fn switch(on: bool) -> &'static str {
@@ -449,9 +464,22 @@ fn creative(
     policy: &Policy,
     global: &Value,
     kits: Option<&Value>,
+    prompt: bool,
 ) -> String {
     let tools = installation(global, kits, false);
     let workspace = installation(global, kits, true);
+    let account = |provider: Account| {
+        if prompt {
+            return "Only the user can review account actions in Settings. Workers have no account session or spending authority.".to_owned();
+        }
+        let allowed = policy.trusted
+            && policy.require(Operation::Read, true).is_ok()
+            && policy.require(Operation::ConnectorRead, true).is_ok()
+            && !yes(global, "pluginSafeMode")
+            && !global.get("bundledToolsDisabled").is_some_and(|v| v != false)
+            && kits.is_some_and(|v| v["workspace"] != "removed" && v["tools"] != "removed");
+        provider.describe(allowed)
+    };
     match topic {
         Godot => {
             let state = if project["kind"] != "Godot" {
@@ -478,10 +506,13 @@ fn creative(
             "Game Wiki — {workspace}. Review pages and maintenance checks locally. Choose an archive to share selected feedback. I have no automatic access to its contents."
         ),
         Voice => format!(
-            "ElevenLabs — Voice Studio is {tools}. I can draft lines and review exported cue notes. You select the voice and approve generation in the desktop tool. Account access and credits are unverified."
+            "ElevenLabs — Voice Studio is {tools}. I can draft lines and review exported cue notes. {}", account(Account::ElevenLabs)
         ),
         Mesh => format!(
-            "Meshy — 3D prototype tool is {tools}. I can prepare prompts and review exported models. You approve generation in the desktop tool. Account access and credits are unverified."
+            "Meshy — 3D prototype tool is {tools}. I can prepare prompts and review exported models. {}", account(Account::Meshy)
+        ),
+        Suno => format!(
+            "Suno — optional account panel. I can help draft descriptions and lyrics. {}", account(Account::Suno)
         ),
         _ => unreachable!(),
     }
@@ -605,7 +636,7 @@ impl<'a, 'db> View<'a, 'db> {
         topic: Topic,
     ) -> Result<Self> {
         let global = tx.get("settings", "global")?;
-        let kits = if (CREATIVE.contains(&topic) || matches!(topic, All | Creative))
+        let kits = if (CREATIVE.contains(&topic) || matches!(topic, All | Creative | Suno))
             && !global
                 .get("bundledToolsDisabled")
                 .is_some_and(|v| v != false)
@@ -674,6 +705,7 @@ impl<'a, 'db> View<'a, 'db> {
                 self.policy,
                 &self.global,
                 self.kits.as_ref(),
+                prompt,
             ),
         }
     }
@@ -701,6 +733,10 @@ pub(crate) fn local_answer(
         || !opts.assignments.is_empty()
         || !opts.checks.is_empty()
     {
+        anyhow::ensure!(
+            !creative_question(text),
+            "Ask about an account by itself in Automatic or Solo mode. No provider request was sent."
+        );
         return Ok(None);
     }
     let Some(name) = question(text) else {
@@ -726,6 +762,7 @@ pub(crate) fn local_answer(
         let mut lines = vec!["Plugin status for this project".to_owned()];
         for kind in CREATIVE
             .into_iter()
+            .chain([Suno])
             .chain(MORE.into_iter().filter(|_| topic == All))
         {
             lines.push(format!("- {}", view.detail(kind, false)));
@@ -750,6 +787,8 @@ fn requested(text: &str) -> Option<Topic> {
         && !short.contains("game wiki")
         && !short.contains("meshy")
         && !short.contains("elevenlabs")
+        && !short.contains("eleven labs")
+        && !short.contains("suno")
         && !short.contains("roblox")
         && !short.contains("rojo")
     {
@@ -784,6 +823,8 @@ fn requested(text: &str) -> Option<Topic> {
         (" studio plugin ", Studio),
         (" game wiki ", Wiki),
         (" elevenlabs ", Voice),
+        (" eleven labs ", Voice),
+        (" suno ", Suno),
         (" voice studio ", Voice),
         (" meshy ", Mesh),
         (" project adapter ", Adapter),
@@ -841,6 +882,10 @@ mod tests {
             ("What does the Game Studio plugin do?", Studio),
             ("What can the Blender plug-in do?", Blender),
             ("Is the ElevenLabs plugin connected?", Voice),
+            ("Is my Eleven Labs account connected?", Voice),
+            ("What can you do with the Suno plugin?", Suno),
+            ("Am I signed in to Suno?", Suno),
+            ("Meshy session status", Mesh),
             ("What plugins are enabled?", All),
             ("Which MCP extensions are installed?", Mcp),
             ("What can you do with Game Wiki?", Wiki),
@@ -868,6 +913,7 @@ mod tests {
         assert_eq!(requested("Update the Godot project"), None);
         assert_eq!(requested("Use the Godot plugin to test input"), Some(Godot));
         assert_eq!(requested("Prepare a Game Wiki review"), Some(Wiki));
+        assert_eq!(requested("Review a Suno description"), Some(Suno));
         assert_eq!(requested("Fix the score in my Roblox game"), None);
         assert_eq!(requested("Review source/rojo/init.luau"), None);
         assert_eq!(
@@ -964,6 +1010,32 @@ mod tests {
         let cloud = roblox(OpenCloud, &project, &policy, &Value::Null, false, no_probe);
         assert!(cloud.contains("Publishing is blocked") && cloud.contains("Messaging is blocked"));
         assert!(!cloud.contains("never-share") && !cloud.contains("Sample Place"));
+    }
+
+    #[test]
+    fn creative_accounts_are_scoped_and_excluded_from_worker_context() {
+        let kit = json!({"workspace":"ready","tools":"ready","runtime":false});
+        let global = json!({});
+        let trusted = Policy { trusted:true, denied:vec![] };
+        let denied = Policy { trusted:true, denied:vec![Operation::ConnectorRead] };
+        for topic in [Suno, Voice, Mesh] {
+            let describe = |policy:&Policy, global:&Value, prompt| {
+                creative(topic, &Value::Null, policy, global, Some(&kit), prompt)
+            };
+            let local = describe(&trusted, &global, false);
+            assert!(local.contains("Browser session ·") && local.contains("Chat has no account access"));
+            for hidden in [
+                describe(&Policy::default(), &global, false),
+                describe(&denied, &global, false),
+                describe(&trusted, &json!({"pluginSafeMode":true}), false),
+                describe(&trusted, &json!({"bundledToolsDisabled":true}), false),
+                creative(topic,&Value::Null,&trusted,&global,None,false),
+            ] {
+                assert!(hidden.contains("status unavailable") && !hidden.contains("Browser session ·"));
+            }
+            let worker = describe(&trusted, &global, true);
+            assert!(!worker.contains("Browser session") && worker.contains("no account session"));
+        }
     }
 
     #[test]
@@ -1068,15 +1140,16 @@ mod tests {
         let app = Harness::open(root.path())?;
         let pid = app.snapshot()?["projects"][0]["id"].clone();
         let chat = "questions";
-        let request = |expected| -> Result<Request> {
+        let request = |expected, text: &str| -> Result<Request> {
             Ok(serde_json::from_value(
                 json!({"id":id(),"project":pid,"chat":chat,
-            "branch":"main","expected":expected,"action":{"kind":"send","text":"What can you do with the Godot plugin?",
+            "branch":"main","expected":expected,"action":{"kind":"send","text":text,
               "attachments":[],"options":{"mode":"auto","strategy":"automatic","strategySlots":2,"count":3,"priority":"normal",
                 "route":"auto","access":"read","effort":"medium","astra":"auto","workerModes":{}}}}),
             )?)
         };
-        let first = request(0)?;
+        let godot = "What can you do with the Godot plugin?";
+        let first = request(0, godot)?;
         let receipt = app.apply(first.clone())?;
         assert_eq!(receipt["route"], "local");
         assert_eq!(receipt, app.apply(first)?);
@@ -1098,12 +1171,16 @@ mod tests {
             )?;
             tx.put("projects", &p)
         })?;
-        let second = app.apply(request(1)?)?;
+        let second = app.apply(request(1, godot)?)?;
         assert_eq!(second["revision"], 2);
+        let session = app.apply(request(2, "Am I signed in to Suno?")?)?;
+        assert_eq!(session["route"], "local");
         app.write(|tx| {
             let p = tx.get("projects", pid.as_str().unwrap())?;
             let rows = tx.scoped("messages", s(&p, "id"), Some(chat))?;
             assert!(s(&rows[3], "text").contains("Godot — disabled"));
+            assert_eq!(rows.len(), 6);
+            assert!(yes(&rows[5], "pluginStatus") && s(&rows[5], "text").contains("Suno"));
             assert_eq!(tx.get("drafts", chat)?["text"], "Preserve this newer draft");
             for collection in ["runs", "tasks", "attempts"] {
                 assert!(tx.scoped(collection, s(&p, "id"), Some(chat))?.is_empty());
@@ -1139,6 +1216,10 @@ mod tests {
                 ..Default::default()
             };
             assert!(local_answer(tx, &p, &policy, &targeted, query, &[])?.is_none());
+            assert!(local_answer(tx, &p, &policy, &targeted, "Is Suno connected?", &[]).is_err());
+            let preview = crate::plan::routing::preview("Am I signed into Suno?", &Options::default(), 3)?;
+            assert_eq!(preview["local"], "account");
+            assert_eq!(preview["count"], 0);
             let worker = json!({"project":pid,"chat":chat,"branch":"main","role":"assistant"});
             let run = json!({"objective":"Write a short poem","turn":3,"id":"other"});
             let mut out = String::new();

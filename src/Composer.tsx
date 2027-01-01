@@ -407,7 +407,9 @@ export function Composer({
       return
     }
     if (lookupConflict) {
-      report('Send a connector lookup by itself. Use Automatic or Solo and clear attachments and worker choices.')
+      report(route?.local === 'account'
+        ? 'Ask about the account by itself. Use Automatic or Solo and clear attachments and worker choices.'
+        : 'Send a connector lookup by itself. Use Automatic or Solo and clear attachments and worker choices.')
       return
     }
     if (team.active && team.reason) {
@@ -560,7 +562,7 @@ export function Composer({
   const steering = directing || (busy && request.route === 'auto' && !prerequisite.after)
   const draftText = d.text.trim()
   const route = useRoutePreview(localRequest || steering || hub.blocked || (team.active && team.reason) ? '' : draftText, hub.link ? { ...options, mode: 'solo', access: hubAccess, route: 'queue' } : request, workerLimit)
-  const lookupConflict = route?.local === 'connector' && (setupBlocked || mode === 'swarm')
+  const lookupConflict = !!route?.local && (setupBlocked || mode === 'swarm')
   const previewRole = hub.link ? (hub.link.edit ? 'implementer' : 'assistant') : (route?.editing ?? (options.access === 'write')) ? 'planner' :
     (route?.count ?? (mode === 'swarm' ? request.count : 1)) > 1 ? 'researcher' : 'assistant'
   const researchAvailable = !team.active && previewRole === 'researcher' && !hub.badge && !busy && !directing &&
@@ -938,7 +940,7 @@ export function Composer({
       )}
       {hub.badge}
       {lookupConflict && <small role="status">
-        Use Automatic or Solo and clear other assignments for a connector lookup.
+        Use Automatic or Solo and clear other assignments for {route?.local === 'account' ? 'an account check' : 'a connector lookup'}.
       </small>}
       {localRequest && <small role="status">
         {localRequest.issue === 'sensitive' ? 'Keep credentials out of chat. Use secure settings for private values.' :

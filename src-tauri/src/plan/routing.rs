@@ -256,6 +256,12 @@ pub(crate) fn preview(text: &str, options: &Options, limit: usize) -> Result<Val
             "reason":"The desktop checks access before a live read from the linked source. No model request or edit is scheduled."
         }));
     }
+    if crate::plugins::awareness::creative_question(text) {
+        return Ok(json!({
+            "count":0, "editing":false, "local":"account",
+            "reason":"The desktop checks local session status. No account, library or model request is sent."
+        }));
+    }
     let effective = for_message(options, text);
     if effective.access == "write" && !effective.assignments.is_empty() {
         assignments::validate(&effective.assignments)?;

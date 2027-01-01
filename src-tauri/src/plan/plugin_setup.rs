@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 pub(crate) fn management_request(text: &str) -> bool {
     static START: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?ix)^\s*(?:/plugins?\s+)?(?:(?:please|now|also|(?:could|can|will|would)\s+you|help\s+me|i\s+(?:want|need)\s+you\s+to)[\s,]+)*(?:set\s*up|install|reinstall|configure|reconfigure|repair|enable|disable|verify|fix|check|connect|turn\s+(?:on|off))\b")
+        Regex::new(r"(?ix)^\s*(?:/plugins?\s+)?(?:(?:please|now|also|(?:could|can|will|would)\s+you|help\s+me|i\s+(?:want|need)\s+you\s+to)[\s,]+)*(?:set\s*up|install|reinstall|configure|reconfigure|repair|enable|disable|verify|fix|check|(?:re|dis)?connect|(?:un)?link|(?:sign|log)[\s-]*(?:me\s+)?(?:in(?:to)?|out)|turn\s+(?:on|off))\b")
             .expect("plugin setup directives")
     });
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
@@ -29,7 +29,7 @@ pub(crate) fn management_request(text: &str) -> bool {
         Regex::new(r"(?i)\b(?:api[ _-]*key|access[ _-]*token|password|credentials?|private[ _-]*key|authorization|bearer)\b").expect("setup privacy marker")
     });
     static SYNTAX: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(?:the|my|our|this|these|project\s+(?:folder|workspace)|(?:for|in)\s+(?:my|this)\s+project|for|of|in|on|with|to|me|here|now|add[ -]?ons?|status|setup|settings|check|verify|configure|fix|repair|set\s*up|enable|disable|installed|all|any|each|every|available|broken|missing|working|and|then|also|please|they|it|them|works?)\b|[\s,.;!?&]+")
+        Regex::new(r"(?i)\b(?:the|my|our|this|these|project\s+(?:folder|workspace)|(?:for|in)\s+(?:my|this)\s+project|for|of|in|on|with|to|me|here|now|add[ -]?ons?|status|setup|settings|check|verify|configure|fix|repair|set\s*up|enable|disable|installed|all|any|each|every|available|broken|missing|working|and|then|also|please|they|it|them|works?|accounts?|(?:sign|log)[ -]?in|offline|read[ -]?only|browser|session|authentication|connection|from|via|using|through)\b|[\s,.;!?&]+")
             .expect("plugin setup syntax")
     });
     let Some(start) = START.find(text) else {
@@ -57,6 +57,10 @@ fn plugin_setup_never_routes_direct_setup_or_secrets_and_preserves_ordinary_ques
         "Configure Open Cloud using an API key in the prompt.",
         "Repair the Project adapter",
         "Please check my Game Wiki integration",
+        "Sign me in to Suno",
+        "Please repair my ElevenLabs sign-in",
+        "Verify my Meshy account offline",
+        "Log into Suno using my browser",
     ] {
         assert!(management_request(request), "{request}");
     }
@@ -68,6 +72,7 @@ fn plugin_setup_never_routes_direct_setup_or_secrets_and_preserves_ordinary_ques
         "Check the wiki for instructions",
         "Verify the project builds before changing the plugin",
         "Configure the camera when the player joins Roblox",
+        "Check my Suno lyrics for spelling",
     ] {
         assert!(!management_request(request), "{request}");
     }

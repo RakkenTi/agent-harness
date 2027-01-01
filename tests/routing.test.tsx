@@ -15,6 +15,15 @@ function setup() {
     trusted permission={7} projectRoot="C:\\Work\\Studio" />)
   return send
 }
+it('identifies a local account question without calling the account service', async () => {
+  vi.mocked(invoke).mockResolvedValue({count:0, editing:false, local:'account', reason:'Local session only.'})
+  const send=setup()
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Am I signed into Suno?'}})
+  expect(await screen.findByText('Account status · No model')).toBeTruthy()
+  expect(screen.queryByText(/Solo ·/)).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+  expect(vi.mocked(invoke).mock.calls.map(([name])=>name)).toEqual(['preview_route'])
+})
 it('shows the native connector lookup as zero model work and uses ordinary Send only once', async () => {
   vi.mocked(invoke).mockResolvedValue({count:0, editing:false, local:'connector', reason:'A direct read.'})
   const send=setup()

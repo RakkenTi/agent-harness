@@ -257,8 +257,8 @@ pub(crate) fn editor_archive(h: &Harness, plugin: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-// Both Settings and approved local setup tickets hold the same files and
-// disable guard through launch. The helper receives only its built-in route.
+// Settings holds the verified files through launch. The helper receives
+// only its built-in route.
 fn launch_helper(mut command: std::process::Command, locks: Vec<File>) -> Reply<()> {
     let mut child = command
         .spawn()
@@ -268,23 +268,6 @@ fn launch_helper(mut command: std::process::Command, locks: Vec<File>) -> Reply<
         let _ = child.wait();
     });
     Ok(())
-}
-
-pub(crate) fn provider_handoff(
-    h: &Harness,
-    plugin: &str,
-    recheck: &dyn Fn() -> Result<()>,
-) -> Result<()> {
-    let target = match plugin {
-        "voice" => ToolTarget::Voice,
-        "mesh" => ToolTarget::Mesh,
-        _ => anyhow::bail!("Unknown account tool."),
-    };
-    recheck()?;
-    let _access = recover::access(h).map_err(anyhow::Error::msg)?;
-    let (command, locks) = prepare_for(Some(target)).context(UNAVAILABLE)?;
-    recheck()?;
-    launch_helper(command, locks).map_err(anyhow::Error::msg)
 }
 
 #[tauri::command]

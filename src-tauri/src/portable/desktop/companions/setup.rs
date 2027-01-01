@@ -1,6 +1,7 @@
 //! Local setup plans. An approval authorizes exactly one reviewed operation.
 //! The webview never sends a path, process arguments, credentials or chat text.
 use super::*;
+use crate::creative_chat::Account;
 use crate::portable::{id, now, runner};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, atomic::AtomicU64};
@@ -161,6 +162,7 @@ impl Job {
                 | "godot"
                 | "voice"
                 | "mesh"
+                | "suno"
                 | "studio"
                 | "wiki"
                 | "mcp"
@@ -188,6 +190,12 @@ impl Job {
     fn inspect(&self, desk: &Desk, base: &Profile<'_>, scope: &Scope) -> Reply<Decision> {
         if self.plugin == "mcp" {
             return extensions::inspect(desk, scope, self).map_err(|_| STALE.into());
+        }
+        if self.plugin == "suno" {
+            let Ok(kits) = bundled() else {
+                return Ok(Decision::denied("Suno".into(), UNAVAILABLE, "plugins"));
+            };
+            return routes::suno(desk, base, &kits).map_err(|_| CHANGED.into());
         }
         let Some(route) = routes::target(&self.plugin) else {
             let (name, why) = match self.plugin.as_str() {
@@ -250,7 +258,7 @@ impl Reviews {
         let mut response = json!({
             "plugin":job.plugin,"action":job.action,"title":decision.title,
             "steps":decision.steps,"status":decision.status,"available":available,
-            "requiresApproval":decision.approval(),"needsChange":available&&job.action!=Goal::Verify
+            "requiresApproval":decision.approval(),"needsChange":decision.approval()&&job.action!=Goal::Verify
                 && !(job.action==Goal::Repair && matches!(decision.effect,Some(Effect::Open))),
             "ticket":"","expires":0,"settings":decision.settings,
         });
@@ -360,6 +368,14 @@ fn execute(window: &WebviewWindow, host: &Host, reviews: &Reviews, plan: &Pendin
     }
     current(window, host)?;
     reviews.consume(plan)?;
+    if matches!(plan.decision.effect, Some(Effect::Inspect))
+        && Account::plugin(&plan.job.plugin).is_some()
+    {
+        // The equality check above already inspected both packages and
+        // re-read the local session. Account plans cannot launch a helper.
+        return Ok(json!({"summary":plan.decision.steps.join(" "),
+            "status":plan.decision.status, "settings":plan.decision.settings}));
+    }
     if let Some(Effect::Extension { digest, operation }) = &plan.decision.effect {
         drop(desk);
         drop(change);

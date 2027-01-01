@@ -2,28 +2,11 @@ use super::*;
 use Operation::*;
 use plan::{state, yn};
 
-fn account_check(plugin: &str) -> Option<&'static str> {
-    match plugin {
-        "voice" => Some("In Voice Studio, choose Voices & balance → Check balance online."),
-        "mesh" => Some("In Meshy, choose Save balance & prices and select a private folder for the snapshot."),
-        _ => None,
-    }
-}
-
-// The Settings launcher confirms process creation only. It cannot observe
-// the masked prompt, a refused key, a balance or even a cancelled lookup.
-pub(super) fn provider_receipt(plugin: &str) -> Result<Value> {
-    let step = account_check(plugin).context(STALE)?;
-    Ok(json!({
-        "summary":format!("Local helper process started. Account access remains unverified in chat. {step} Enter a key only in its masked prompt. If the helper reports HTTP 401 or 403, access was blocked. Check the key and read permissions, then retry only the balance check in that window."),
-        "verified":"local files and runtime only",
-        "settings":"plugins"
-    }))
-}
+use crate::creative_chat::Account;
 
 pub(super) fn creative(scope: &Scope, t: &Target, kits: Option<Value>) -> Proposal {
-    let check = account_check(&t.plugin);
-    let tools = check.is_some();
+    let account = Account::plugin(&t.plugin);
+    let tools = account.is_some();
     let disabled = scope
         .global
         .get("bundledToolsDisabled")
@@ -40,7 +23,7 @@ pub(super) fn creative(scope: &Scope, t: &Target, kits: Option<Value>) -> Propos
             Value::Null,
         );
         p.block(
-            "tools",
+            "plugins",
             "This build could not inspect both bundled packages. Check the desktop installation.",
         );
         return p;
@@ -51,7 +34,7 @@ pub(super) fn creative(scope: &Scope, t: &Target, kits: Option<Value>) -> Propos
         .any(|s| !matches!(*s, "ready" | "missing" | "removed"));
     let removed = dirs.contains(&"removed");
     let missing = dirs.contains(&"missing");
-    let runtime = !tools || yes(&kit, "runtime");
+    let runtime = !matches!(account, Some(Account::ElevenLabs | Account::Meshy)) || yes(&kit, "runtime");
     let ready = dirs[0] == "ready" && (!tools || dirs[1] == "ready");
     let installed = if ready {
         "yes"
@@ -66,15 +49,13 @@ pub(super) fn creative(scope: &Scope, t: &Target, kits: Option<Value>) -> Propos
         state(
             installed,
             yn(!disabled),
-            if !runtime {
-                "runtime missing"
-            } else if tools {
-                "masked key prompt per action"
+            if tools && ready && !disabled {
+                "optional browser sign-in"
             } else {
-                yn(ready)
+                yn(ready && !disabled)
             },
-            if tools { "unknown in chat" } else { "local only" },
-            if ready && tools && runtime {
+            if tools { "not checked" } else { "local only" },
+            if ready && tools && runtime && account != Some(Account::Suno) {
                 "local files and runtime only"
             } else if ready && tools {
                 "local files only"
@@ -88,7 +69,43 @@ pub(super) fn creative(scope: &Scope, t: &Target, kits: Option<Value>) -> Propos
     );
     p.needs_change = missing && !removed && !changed;
     let action = t.action.as_str();
-    if action == "verify" {
+    // Browser sessions are independent of optional local helpers. Only an
+    // explicit file repair offers to restore a missing shared package.
+    if let Some(account) = account
+        && !disabled && !removed
+        && (account == Account::Suno || matches!(action, "setup" | "configure" | "repair" | "verify"))
+    {
+        p.needs_change = false;
+        if !scope.policy.trusted || !scope.permits(&[Read, ConnectorRead]) {
+            p.block("projects", "Review project trust and connector read permission before inspecting an account session.");
+            return p;
+        }
+        p.settings = account.settings();
+        p.status["configured"] = json!("optional browser sign-in");
+        p.status["connected"] = json!(account.summary());
+        if account == Account::Suno {
+            p.status["installed"] = json!("built-in account panel");
+            p.status["verified"] = json!("local session status only");
+            if matches!(action, "enable" | "disable") {
+                p.step("Review the session in Settings to connect or disconnect. The six local tools are unchanged.");
+            }
+        } else if action == "repair" && missing && !changed {
+            p.needs_change = true;
+            p.effect = Effect::Creative("repair");
+            p.step("Separate file repair restores missing shared packages only. Existing files and account preferences stay unchanged.");
+        } else if !ready || !runtime {
+            p.step("The optional key helper needs verified local files and a desktop runtime. Existing files are unchanged.");
+        }
+        p.step(account.guidance());
+        return p;
+    }
+    // Suno has no launchable companion or shared-package switch of its own.
+    if account == Some(Account::Suno) {
+        p.needs_change = false;
+        p.status["installed"] = json!("built-in account panel");
+        p.status["enabled"] = json!("no");
+        p.block("plugins", "Review the shared creative tools first. Existing files, removals and disabled settings are unchanged.");
+    } else if action == "verify" {
         p.step("Checked the installed packages locally. No account access was tested.");
     } else if action == "disable" {
         if !disabled {
@@ -119,33 +136,11 @@ pub(super) fn creative(scope: &Scope, t: &Target, kits: Option<Value>) -> Propos
             p.step("Use a separate enable request to lift the profile hold.");
         }
     }
-    if tools && action == "verify" && (!ready || disabled) {
-        p.settings = "tools";
-        p.step(if disabled {
-            "The shared tools are disabled. Review a separate enable request before using an account tool."
-        } else if changed || removed {
-            "Review the changed or removed packages in Settings before opening an account tool."
-        } else {
-            "Repair the missing packages before opening an account tool."
-        });
-    } else if !runtime {
-        p.settings = "tools";
-        p.step("Review the missing desktop runtime under Tools. This plan does not download or install a runtime.");
-    } else if let Some(step) = check
-        && ready && !disabled && matches!(action, "setup" | "configure" | "repair" | "verify") {
+    if account.is_some() && (!ready || disabled) {
         p.settings = "plugins";
-        if t.read_only {
-            p.step("Read-only review leaves the helper closed. To check access separately, request Configure in work mode. Keep keys out of chat.");
-            return p;
+        if action == "verify" && account != Some(Account::Suno) {
+            p.step("Review removed or disabled creative tools separately. No account status was read.");
         }
-        if !scope.permits(&[Terminal, ConnectorRead, InstallLocal]) {
-            p.block("projects", "Review terminal, connector read and local installation permissions before opening an account tool.");
-            return p;
-        }
-        p.effect = Effect::ProviderHandoff;
-        p.step("Approval starts the verified local helper with your Windows permissions. No project, chat or key is passed to it. Opening it does not contact a provider or spend credits.");
-        p.step(step);
-        p.step("Only enter a key in the helper’s masked prompt for this optional check. It is not saved. Cancel to stay offline. Check the result in that window.");
     }
     p
 }
@@ -155,7 +150,7 @@ mod handoff_tests {
     use super::*;
 
     #[test]
-    fn account_handoffs_require_an_enabled_ready_pair_and_separate_native_consent() -> Result<()> {
+    fn account_setup_and_repair_are_local_even_in_write_mode() -> Result<()> {
         let mut scope = Scope {
             p: json!({}),
             global: json!({}),
@@ -164,7 +159,9 @@ mod handoff_tests {
             busy: false,
         };
         let ready = json!({"workspace":"ready","tools":"ready","runtime":true});
-        for id in ["voice", "mesh"] {
+        for (id, settings) in [
+            ("voice","creative-elevenlabs"), ("mesh","creative-meshy"), ("suno","creative-suno"),
+        ] {
             let plan = |s: &Scope, op: &str, kit: Value| {
                 let t = Target::new(id.into(), op.into(), "write".into(), None).unwrap();
                 creative(s, &t, Some(kit))
@@ -172,43 +169,46 @@ mod handoff_tests {
             let local = Target::new(id.into(), "verify".into(), "read".into(), None)?;
             let check = creative(&scope, &local, Some(ready.clone()));
             assert!(!check.approval() && !check.native_prompt());
-            assert_eq!(check.status["connected"], "unknown in chat");
-            assert!(check.steps.join(" ").contains("helper closed"));
+            assert_eq!(check.settings, settings);
             for op in ["setup", "configure", "repair", "verify"] {
                 let open = plan(&scope, op, ready.clone());
-                assert!(matches!(open.effect, Effect::ProviderHandoff));
-                assert!(open.approval() && open.native_prompt() && !open.needs_change);
-                assert!(open.steps.iter().any(|step| step.contains("masked prompt")));
-                assert_ne!(open.proof(), check.proof());
+                assert!(matches!(open.effect, Effect::Inspect));
+                assert!(!open.approval() && !open.native_prompt() && !open.needs_change);
+                assert!(open.steps.join(" ").contains("browser sign-in"));
+                assert_eq!(open.settings, settings);
+                assert_eq!(open.status["connected"], check.status["connected"]);
             }
-            let receipt = provider_receipt(id)?;
-            assert_eq!(receipt["verified"], "local files and runtime only");
-            let summary = s(&receipt, "summary");
-            assert!(summary.contains(account_check(id).unwrap()) && summary.contains("unverified"));
-            assert!(summary.contains("If the helper reports HTTP 401 or 403"));
+            let mut no_runtime = ready.clone();
+            no_runtime["runtime"] = json!(false);
+            assert_eq!(plan(&scope, "configure", no_runtime).settings, settings);
             scope.global["bundledToolsDisabled"] = json!(true);
-            assert!(!plan(&scope, "configure", ready.clone()).approval());
-            assert!(!plan(&scope, "verify", ready.clone()).approval());
+            let held = plan(&scope, "repair", ready.clone());
+            assert!(!held.approval() && held.settings == "plugins");
+            assert_eq!(held.status["connected"], "not checked");
             scope.global["bundledToolsDisabled"] = json!(false);
-            for denied in [ConnectorRead, Terminal, InstallLocal] {
-                scope.policy.denied = vec![denied];
-                assert!(!plan(&scope, "configure", ready.clone()).available());
-                assert!(!plan(&scope, "verify", ready.clone()).available());
-                assert!(creative(&scope, &local, Some(ready.clone())).available());
-            }
+            scope.policy.denied = vec![ConnectorRead];
+            let denied = plan(&scope, "verify", ready.clone());
+            assert!(!denied.available() && denied.settings == "projects");
+            assert_eq!(denied.status["connected"], "not checked");
             scope.policy.denied.clear();
             for name in ["changed", "conflict", "removed", "missing"] {
                 let mut kit = ready.clone();
                 kit["tools"] = json!(name);
-                assert!(!plan(&scope, "verify", kit.clone()).approval());
-                assert!(!matches!(plan(&scope, "repair", kit).effect, Effect::ProviderHandoff));
+                let check = plan(&scope, "verify", kit.clone());
+                assert!(!check.approval());
+                if name == "removed" {
+                    assert_eq!(check.settings, "plugins");
+                    assert_eq!(check.status["connected"], "not checked");
+                } else {
+                    assert_eq!(check.settings, settings);
+                }
+                if id == "suno" {
+                    for op in ["repair", "enable", "disable"] {
+                        assert!(!plan(&scope, op, kit.clone()).approval());
+                    }
+                }
             }
-            let mut no_runtime = ready.clone();
-            no_runtime["runtime"] = json!(false);
-            assert!(!plan(&scope, "verify", no_runtime.clone()).approval());
-            assert!(!plan(&scope, "configure", no_runtime).approval());
         }
-        assert!(provider_receipt("studio").is_err());
         Ok(())
     }
 

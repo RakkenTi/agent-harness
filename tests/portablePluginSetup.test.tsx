@@ -47,6 +47,7 @@ const labels: Record<string, string> = {
   wiki: 'Game Wiki',
   voice: 'ElevenLabs',
   mesh: 'Meshy',
+  suno: 'Suno',
   roblox: 'Roblox',
 }
 const inputs = () => invoke.mock.calls.filter(([cmd]) => cmd === 'plugin_setup').map(([, arg]) => arg.input)
@@ -65,6 +66,8 @@ function installMocks(notebook = false) {
   invoke.mockImplementation(async (cmd: string, args) => {
     if (cmd === 'portable_snapshot')
       return args.chat === 'notes' || (notebook && !args.chat) ? local : project
+    if (cmd === 'creative_account' && args.request.action === 'status')
+      return { provider: args.request.provider, state: 'disconnected', session: 0, message: '' }
     if (cmd === 'manage_companions')
       return {
         workspace: 'ready',
@@ -79,7 +82,8 @@ function installMocks(notebook = false) {
     if (input.op === 'cancel') return { cancelled: true }
     if (input.op === 'apply') return { status, summary: 'Reviewed ' + input.ticket }
     const { plugin, action } = input
-    const unavailable = plugin === 'roblox'
+    const account = ['suno','voice','mesh'].includes(plugin)
+    const unavailable = plugin === 'roblox' || plugin === 'mesh'
     const verify = action === 'verify'
     const ticket = unavailable ? '' : plugin + '-' + ++sequence
     return {
@@ -90,10 +94,10 @@ function installMocks(notebook = false) {
       ticket,
       expires: Date.now() + 60_000,
       available: !unavailable,
-      needsChange: !unavailable && !verify,
-      requiresApproval: !unavailable && !verify,
-      settings: 'plugins',
-      steps: [unavailable ? 'Windows integration unavailable here.' : 'Review local ' + plugin],
+      needsChange: !unavailable && !verify && !account,
+      requiresApproval: !unavailable && !verify && !account,
+      settings: account && !unavailable ? 'creative-' + labels[plugin].toLowerCase() : 'plugins',
+      steps: [plugin === 'mesh' ? 'Launches disabled.' : unavailable ? 'Windows integration unavailable here.' : 'Review local ' + plugin],
     }
   })
 }
@@ -165,21 +169,37 @@ it('handles an unsupported platform locally and respects route-level opt-outs in
 it('keeps a sensitive setup draft out of model, plugin and notebook requests', async () => {
   installMocks(true)
   render(<Portable />)
-  const { region } = await review('Configure ElevenLabs with API key example-only')
+  const draft = await screen.findByLabelText('Message')
+  const text = 'Configure ElevenLabs with API key example-only'
+  fireEvent.change(draft, { target: { value: text } })
+  expect((screen.getByRole('button', { name: 'Save note' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.keyDown(draft, { key: 'Enter', ctrlKey: true })
+  const { region } = await review(text)
+  expect((draft as HTMLTextAreaElement).value).toBe('')
   expect(within(region).getByText(/Keep credentials out of chat/)).toBeTruthy()
   expect(inputs()).toEqual([])
   expect(JSON.stringify(invoke.mock.calls)).not.toContain('example-only')
   expect(modelRequests()).toEqual([])
 })
-it('requires separate approval for each provider setup and cancels unused tickets on dismissal', async () => {
+it('opens the selected browser account only after review and never starts sign-in', async () => {
   installMocks(true)
   render(<Portable />)
-  const { region } = await review('Configure ElevenLabs and Meshy')
-  expect(inputs()).toEqual([
+  const { region } = await review('Configure ElevenLabs, Meshy and Suno')
+  expect(inputs().filter((x) => x.op === 'plan')).toEqual([
     { op: 'plan', plugin: 'voice', action: 'configure', mode: 'write' },
     { op: 'plan', plugin: 'mesh', action: 'configure', mode: 'write' },
+    { op: 'plan', plugin: 'suno', action: 'configure', mode: 'write' },
   ])
-  fireEvent.click(within(region).getByRole('button', { name: 'Dismiss' }))
+  expect(within(region).queryByRole('button', { name: 'Review Meshy account' })).toBeNull()
+  expect(within(region).getByRole('button', { name: 'Review ElevenLabs account' })).toBeTruthy()
+  expect(invoke.mock.calls.some(([cmd]) => cmd === 'creative_account')).toBe(false)
+  fireEvent.click(within(region).getByRole('button', { name: 'Review Suno account' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Plugins' })
+  await within(dialog).findByRole('button', { name: 'Sign in with browser' })
+  expect(within(dialog).getByRole('button', { name: 'Suno' }).getAttribute('aria-expanded')).toBe('true')
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === 'creative_account')).toEqual([
+    ['creative_account', { request: { provider: 'suno', action: 'status' } }],
+  ])
   expect(inputs().filter((x) => x.op === 'cancel')).toHaveLength(2)
   expect(inputs().some((x) => x.op === 'apply')).toBe(false)
   expect(modelRequests()).toEqual([])

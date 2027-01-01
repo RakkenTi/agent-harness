@@ -29,6 +29,7 @@ import type { DraftTarget } from './PortableBoardAssignments'
 import { BoardDrafts, portableScope } from './BoardDrafts'
 import { usePortableClose } from './PortableClose'
 import { usePluginSetup } from './PluginSetup'
+import { safeSetupLine } from './pluginSetupIntent'
 
 const Addons = lazy(() => import('./Addons').then((m) => ({ default: m.Addons })))
 const PluginInstallers = lazy(() => import('./PluginInstallers').then((m) => ({ default: m.PluginInstallers })))
@@ -191,10 +192,11 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
   const scope = portableScope(project, chat, folder)
   const draft = drafts[scope] ?? ''
   const pluginAction = !!draft.trim() && setup.intent(draft)
+  const sensitiveSetup = pluginAction && !safeSetupLine(draft)
   // A notebook has no project or provider. Offer the local check explicitly,
   // while keeping Save note and its keyboard shortcut unchanged.
   const notebookPlugins = !folder && draft.length <= 200 &&
-    /\b(plug-?ins?|tools|integrations|blender|godot|studio|wiki|meshy|eleven ?labs)\b/i.test(draft)
+    /\b(plug-?ins?|tools|integrations|blender|godot|studio|wiki|meshy|eleven ?labs|suno)\b/i.test(draft)
   const provider = routes[chat]
   const choose = (p?: ProviderSelection) => route((old) => ({ ...old, [chat]: p }))
   const running = busy === 'ask' || busy === 'stage' ? chat : view.running
@@ -203,7 +205,7 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
   const locked = !!busy || !!running || checking || setup.busy
   const setDraft = (text: string) => edit((d) => ({ ...d, [scope]: text }))
   const send = (ask: boolean) => {
-    if (ask && pluginAction) return
+    if (sensitiveSetup || (ask && pluginAction)) return
     if (locked || !draft.trim() || (ask && ((!folder && !notebookPlugins) || hub.blocked))) return
     void perform(ask ? (notebookPlugins ? 'plugins' : 'ask') : 'note', async () => {
       if (ask) {
@@ -646,7 +648,7 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                   />}
                   <button
                     className={folder ? '' : 'primary'}
-                    disabled={locked || !draft.trim()}
+                    disabled={locked || !draft.trim() || sensitiveSetup}
                     onClick={() => send(false)}
                     title="Ctrl or Cmd + Enter"
                   >
@@ -656,7 +658,10 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                     <button
                       className="primary"
                       disabled={locked || !!hub.badge || hub.blocked}
-                      onClick={() => void setup.review(draft, 'write')}
+                      onClick={() => {
+                        void setup.review(draft, 'write')
+                        if (sensitiveSetup) setDraft('')
+                      }}
                     >
                       <Puzzle /> Review plugin setup
                     </button>

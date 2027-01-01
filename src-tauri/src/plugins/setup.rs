@@ -85,6 +85,7 @@ impl Target {
             "wiki" => "Game Wiki",
             "voice" => "ElevenLabs",
             "mesh" => "Meshy",
+            "suno" => "Suno",
             "roblox" => "Roblox Studio",
             "rojo" => "Rojo",
             "open-cloud" => "Roblox Open Cloud",

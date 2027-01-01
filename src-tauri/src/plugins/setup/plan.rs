@@ -5,7 +5,6 @@ pub(super) enum Effect {
     Blocked,
     Inspect,
     Creative(&'static str),
-    ProviderHandoff,
     Editor(String),
     Roblox,
     RobloxRead,
@@ -88,7 +87,6 @@ impl Proposal {
             self.effect,
             Effect::Setting { .. }
                 | Effect::Creative(_)
-                | Effect::ProviderHandoff
                 | Effect::Roblox
                 | Effect::Mcp { op: "disable", .. }
         )
@@ -118,7 +116,7 @@ impl Proposal {
 pub(super) fn build(view: &ContextView, scope: &Scope, t: &Target) -> Result<Proposal> {
     use Operation::*;
     let mut p = match t.plugin.as_str() {
-        "studio" | "wiki" | "voice" | "mesh" => {
+        "studio" | "wiki" | "voice" | "mesh" | "suno" => {
             companions::creative(scope, t, crate::desktop::creative_status())
         }
         "godot" | "blender" => companions::editor(view, scope, t)?,
@@ -158,7 +156,7 @@ pub(super) fn perform(review: &Review, scope: &Scope, plan: &Proposal) -> Result
     let p = &scope.p;
     let result = match &plan.effect {
         Effect::Blocked => bail!(STALE),
-        Effect::Inspect if matches!(t.plugin.as_str(), "voice" | "mesh" | "open-cloud") => {
+        Effect::Inspect if matches!(t.plugin.as_str(), "voice" | "mesh" | "suno" | "open-cloud") => {
             json!({"summary":plan.steps.join(" ")})
         }
         Effect::Inspect => {
@@ -180,10 +178,6 @@ pub(super) fn perform(review: &Review, scope: &Scope, plan: &Proposal) -> Result
                 }
             };
             json!({"summary":message})
-        }
-        Effect::ProviderHandoff => {
-            crate::desktop::provider_handoff(view.h, &t.plugin, &|| review.recheck())?;
-            companions::provider_receipt(&t.plugin)?
         }
         Effect::Editor(revision) => {
             super::super::editors::apply(view.h, p, &t.plugin, &t.action, revision, &|| {
@@ -216,16 +210,11 @@ pub(super) fn perform(review: &Review, scope: &Scope, plan: &Proposal) -> Result
         Effect::Mcp { op, digest } => mcp::run(review, op, digest)?,
     };
     if plan.approval() {
-        let event = if matches!(plan.effect, Effect::ProviderHandoff) {
-            "local helper started · account unverified"
-        } else {
-            "review completed"
-        };
         view.h.write(|tx| {
             tx.audit(
                 &json!({"project":view.project}),
                 "Plugin setup",
-                &format!("{} · {} · {event}", t.plugin, t.action),
+                &format!("{} · {} · review completed", t.plugin, t.action),
             )
         })?;
     }

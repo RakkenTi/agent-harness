@@ -1,5 +1,7 @@
 // The full desktop supervisor embeds platform-specific helpers and IPC.
 mod direct_api;
+mod creative_accounts;
+mod creative_chat;
 mod google_status;
 mod page_preview;
 mod addons;

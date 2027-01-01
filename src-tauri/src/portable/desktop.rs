@@ -1019,6 +1019,7 @@ pub fn run() {
             local_model,
             hub,
             companions::manage_companions,
+            companions::creative_account,
             companions::setup::plugin_setup,
             companions::restore_companions,
             companions::desktop_tools,

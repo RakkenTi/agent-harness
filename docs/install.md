@@ -2,13 +2,17 @@
 
 Choose a file from the [official releases](https://github.com/RakkenTi/agent-harness/releases) for your platform. Download its matching `.sha256` file. A checksum detects a mismatch with the published bytes. It cannot authenticate the publisher. If the value differs, discard that copy and check the release. Use a source build if your device requires a different trust model.
 
+## Upgrade from 1.0.0
+
+Save your work, fully quit the running app and back up the closed profile and your projects. Use the same desktop edition and architecture. Version 1.0.1 reuses the 1.0.0 profile. Run the verified installer on Windows, install the newer package on Linux or replace the closed application bundle on macOS. Reopen the app and check your project and permissions.
+
 ## Windows x64
 
 Run the following in PowerShell from the download directory. The two hashes should match.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.0-x64-setup.exe
-Get-Content -LiteralPath .\Agent-Harness-1.0.0-x64-setup.exe.sha256
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.1-x64-setup.exe
+Get-Content -LiteralPath .\Agent-Harness-1.0.1-x64-setup.exe.sha256
 ```
 
 Use an ordinary Windows account with the [Microsoft WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) installed. Run the checked setup file. Choose the desktop shortcut and sign-in behavior you want. The application installs at `%LOCALAPPDATA%\Programs\Agent Harness Desktop\Agent Harness Desktop.exe`.
@@ -22,15 +26,15 @@ For repair, quit, verify the same installer and run it again. For removal use **
 ## Fedora 45 x86_64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.0-fc45.x86_64.rpm.sha256
-sudo dnf install ./Agent-Harness-1.0.0-fc45.x86_64.rpm
+sha256sum --check Agent-Harness-1.0.1-fc45.x86_64.rpm.sha256
+sudo dnf install ./Agent-Harness-1.0.1-fc45.x86_64.rpm
 ```
 
 ## Ubuntu 24.04 amd64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.0-amd64.deb.sha256
-sudo apt install ./Agent-Harness-1.0.0-amd64.deb
+sha256sum --check Agent-Harness-1.0.1-amd64.deb.sha256
+sudo apt install ./Agent-Harness-1.0.1-amd64.deb
 ```
 
 Only proceed with installation after a successful checksum check and if local policy accepts an unsigned package. Both Linux packages provide `agent-harness-desktop`. Launch it from the desktop menu as your normal account. The app requires a graphical session. Optional integrations can require a running keyring, session bus, or working user namespaces. No package repository or signing root is installed.
@@ -38,13 +42,22 @@ Only proceed with installation after a successful checksum check and if local po
 ## macOS on Apple silicon
 
 ```sh
-shasum -a 256 -c Agent-Harness-1.0.0-arm64.app.zip.sha256
+shasum -a 256 -c Agent-Harness-1.0.1-arm64.app.zip.sha256
 ```
 
 After verification, expand the archive and move **Agent Harness Desktop.app** to Applications if your device allows it. The bundle has no Developer ID signature or notarization. macOS may refuse to launch it. Keep Gatekeeper enabled and follow [Apple's guidance](https://support.apple.com/en-us/102445). A local build is another option.
 
+## Install and manage the plugins
+
+1. Go to **Settings → Plugins** and choose **Install creative tools**. Check the local installation prompt. All six tools ship inside the desktop download. Windows and macOS include the helper runtime. On Linux, apt or dnf installs system Python and Tk along with the app.
+2. Choose **Open Studio** or **Open Game Wiki** to review local files in your browser. Save exports before closing the tab.
+3. For **Set up Blender** or **Set up Godot**, close the editor first. Check the target profile or project path, review the proposed changes and approve only the intended installation. Enable the add-on from Blender preferences or Godot Project Settings → Plugins.
+4. **Open ElevenLabs** and **Open Meshy** launch their desktop tools. Online work requires separate credentials and consent. Review usage and charges before proceeding. Keep credentials out of prompts and shared files.
+
+**Check installed tools** verifies the local packages. You can disable launches, remove the tools from use, or reinstate them. Closing running tools and removing the editor add-ons are separate actions. See the [guides](../companions/README.md) for the details. The Windows [project adapter](adapters.md) picker accepts a separately reviewed local file.
+
 ## Restore a previous environment
 
-This edition starts with its own data. It does not import earlier installations, share update tickets or enroll devices. Keep any earlier installation and profile until you have verified the new one. Do not point an older application at a newer database.
+A fresh installation uses its own data. This edition does not import other editions, share update tickets or enroll devices. Keep any earlier installation and profile until you have verified the new one. Do not point an older application at a newer database.
 
 On Linux or macOS, quit before copying the complete application data directory for `dev.agentharness.universal`, including its `desktop` folder. Back up your project separately. Preserve ownership and file protections. If an upgrade fails, quit all instances, retain the failed profile for recovery, and restore a verified matching application and closed-profile backup together. Check the task board, notes and project permissions before starting more work.

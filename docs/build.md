@@ -1,10 +1,48 @@
 # Build and test Agent Harness Desktop
 
-Use a clean checkout on the target operating system. Install the [Tauri 2 build prerequisites](https://v2.tauri.app/start/prerequisites/), stable Rust, Node.js 24, Git and Python 3.12. Windows builds also need the MSVC toolchain. The installer needs PowerShell 7, the .NET Framework compiler and NSIS 3.
+Use a clean checkout on the target operating system. Install the [Tauri 2 build prerequisites](https://v2.tauri.app/start/prerequisites/), stable Rust, Node.js 24, Git and Python with Tk. Use a clean Python 3.14 environment on Windows x64 or macOS arm64. Linux needs the distribution Python 3.11+ with Tk (`python3-tk` or `python3-tkinter`), `xdg-utils` and `gio`. Windows builds also need the MSVC toolchain. The installer needs PowerShell 7, the .NET Framework compiler and NSIS 3.
+
+## Prepare the creative tools
+
+On Windows and macOS only, install the pinned build dependencies into the clean environment.
 
 ```sh
+python -I -B -m pip --isolated install --require-hashes --only-binary=:all: -r scripts/helper-requirements.txt
+```
+
+On every platform, check the [companion sources](../companions/README.md) and stage them in a new directory. On Linux use `python3` for `python` and run the Tk tests in a graphical session or with `xvfb-run -a`.
+
+```sh
+python -I -B companions/test_build.py -v
+python -I -B scripts/package-companions.py .lab/release-kits
+```
+
+The release builder compiles the fixed-route runtime on Windows and macOS. Linux uses the system interpreter in isolated mode. The builder checks both editor archives and verifies the helper with a restricted search path. After changing companion files, retain the previous output separately and stage a fresh set. Never mix an old manifest with a new runtime.
+
+## Build the embedded interface and run checks
+
+Keep the native environment variable set through the Rust build. In PowerShell use the following commands.
+
+```powershell
+$env:HARNESS_DESKTOP_COMPANION_DIR = (Resolve-Path .lab/release-kits).Path
+$env:VITE_OFFLINE_WORKSPACE = '1'
+$env:VITE_DESKTOP_TOOLS = '1'
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
+Remove-Item Env:VITE_OFFLINE_WORKSPACE, Env:VITE_DESKTOP_TOOLS
+```
+
+In Bash use these commands.
+
+```sh
+export HARNESS_DESKTOP_COMPANION_DIR="$PWD/.lab/release-kits"
+npm ci --ignore-scripts --no-audit --no-fund
+VITE_OFFLINE_WORKSPACE=1 VITE_DESKTOP_TOOLS=1 npm run build
+```
+
+Then run the checks.
+
+```sh
 npm test -- --maxWorkers=2 --testTimeout=30000
 python -B scripts/release-test.py
 cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
@@ -16,8 +54,8 @@ Use an ordinary user account. Some tests create isolated Git repositories and te
 
 ```powershell
 ./scripts/windows-build.ps1
-./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.0 -OutDir dist/windows
-python -B scripts/release-package.py windows 1.0.0
+./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.1 -OutDir dist/windows
+python -B scripts/release-package.py windows 1.0.1
 ```
 
 The build script remaps local source paths. The installer packager checks the executable and bundles the two license documents. Run `scripts/windows-test.ps1` on a disposable Windows test host for setup, recovery and uninstall checks. Both installer scripts accept `-MakeNSIS` with the full path to a trusted NSIS compiler.
@@ -32,9 +70,9 @@ Run the matching packaging command on that same host with an empty target output
 
 | Target host | Command |
 | --- | --- |
-| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.0` |
-| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.0` |
-| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.0` |
+| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.1` |
+| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.1` |
+| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.1` |
 
 The packaging tools verify the package before writing its checksum. The macOS packaging step applies an ad hoc signature for local code integrity. Distribution does not include a publisher signing key or automatic update configuration.
 

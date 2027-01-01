@@ -283,7 +283,7 @@ impl Harness {
             let dependencies=all.iter().filter(|t|permitted(t)&&j.task["dependencies"].as_array().is_some_and(|deps|deps.contains(&t["id"]))).collect::<Vec<_>>();
             let replies=if matches!(role,"critic"|"implementer"){Vec::new()}else{
                 tx.scoped("messages",pid,Some(cid))?.into_iter()
-                    .filter(|m|m["branch"]==j.task["branch"]&&m["role"]=="assistant"&&m["run"]!=j.run["id"]
+                    .filter(|m|!yes(m,"pluginStatus")&&m["branch"]==j.task["branch"]&&m["role"]=="assistant"&&m["run"]!=j.run["id"]
                         && n(m,"revision")<n(&j.run,"turn") && permitted(m))
                     .collect::<Vec<_>>()
             };
@@ -346,6 +346,7 @@ impl Harness {
                 if role!="compact"{text.push_str(&context::render(&packet,&mut included_replies));}
             }
             crate::plugins::worker_context(&mut text, &current, &j.run, role, cards)?;
+            crate::plugins::awareness::worker_hint(&mut text, tx, &current, &actor, &j.run, role)?;
             if role == "implementer" && !yes(&j.run,"background") && !yes(&j.run,"side") {
                 let (skills, receipt) = crate::library::context(tx, &current, &j.run, &actor)?;
                 if !skills.is_empty() {

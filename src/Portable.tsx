@@ -18,6 +18,7 @@ import {
   NotebookPen,
   PanelLeft,
   Plus,
+  Puzzle,
   Square,
   X,
 } from 'lucide-react'
@@ -29,13 +30,14 @@ import { BoardDrafts, portableScope } from './BoardDrafts'
 import { usePortableClose } from './PortableClose'
 
 const Addons = lazy(() => import('./Addons').then((m) => ({ default: m.Addons })))
+const PluginInstallers = lazy(() => import('./PluginInstallers').then((m) => ({ default: m.PluginInstallers })))
 const PortableBoard = lazy(() => import('./PortableBoard').then((m) => ({ default: m.PortableBoard })))
 const PortableKnowledge = lazy(() => import('./PortableKnowledge'))
 const PortableChecks = lazy(() => import('./PortableChecks'))
 const Providers = lazy(() => import('./Providers').then((m) => ({ default: m.Providers })))
 import { useHubLink } from './HubLink'
 const Hub = lazy(() => import('./Hub').then((m) => ({ default: m.Hub })))
-type Role = 'note' | 'assistant' | 'user' | 'pending' | 'error'
+type Role = 'note' | 'assistant' | 'user' | 'pending' | 'error' | 'plugins'
 type Message = { id: number; at: number; role: Role; text: string }
 type View = {
   project: string
@@ -52,6 +54,7 @@ type View = {
 }
 const title: Record<Role, string> = {
   note: 'Local note',
+  plugins: 'Local plugin status',
   user: 'You',
   assistant: 'Assistant',
   pending: 'Assistant',
@@ -64,6 +67,7 @@ const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 
 export function Portable({ native = false }: { native?: boolean } = {}) {
   const [toolsOpen, showTools] = useState(false)
+  const [pluginsOpen, showPlugins] = useState(false)
   const [boardOpen, showBoard] = useState(false)
   const [knowledgeOpen, showKnowledge] = useState(false)
   const [checksOpen, showChecks] = useState(false)
@@ -164,6 +168,10 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
   const folder = projects.find((p) => p.id === project)?.folder ?? ''
   const scope = portableScope(project, chat, folder)
   const draft = drafts[scope] ?? ''
+  // A notebook has no project or provider. Offer the local check explicitly,
+  // while keeping Save note and its keyboard shortcut unchanged.
+  const notebookPlugins = !folder && draft.length <= 200 &&
+    /\b(plug-?ins?|tools|integrations|blender|godot|studio|wiki|meshy|eleven ?labs)\b/i.test(draft)
   const provider = routes[chat]
   const choose = (p?: ProviderSelection) => route((old) => ({ ...old, [chat]: p }))
   const running = busy === 'ask' || busy === 'stage' ? chat : view.running
@@ -172,13 +180,14 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
   const locked = !!busy || !!running || checking
   const setDraft = (text: string) => edit((d) => ({ ...d, [scope]: text }))
   const send = (ask: boolean) => {
-    if (locked || !draft.trim() || (ask && (!folder || hub.blocked))) return
-    void perform(ask ? 'ask' : 'note', async () => {
+    if (locked || !draft.trim() || (ask && ((!folder && !notebookPlugins) || hub.blocked))) return
+    void perform(ask ? (notebookPlugins ? 'plugins' : 'ask') : 'note', async () => {
       if (ask) {
         if (
           !(await invoke<boolean>('portable_ask', {
             chat,
             text: draft,
+            ...(notebookPlugins ? { pluginsOnly: true } : {}),
             ...(provider ? { provider } : {}),
             ...(hub.link ? { hub: hub.link } : {}),
           }))
@@ -320,6 +329,12 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
               {checking ? 'View running check' : 'Project checks'}
             </button>
           )}
+          <details className="pt-settings">
+            <summary>Settings</summary>
+            <button className="pt-chat" aria-haspopup="dialog" onClick={() => showPlugins(true)}>
+              <Puzzle /> Plugins
+            </button>
+          </details>
           <details>
             <summary>Desktop capabilities</summary>
             <p>
@@ -327,8 +342,9 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
               project questions, install Codex CLI, put it on PATH and sign in.
             </p>
             <p>
-              Changes supports local edits and up to eight independent text assignments. Terminal
-              access, plugin integrations and the built-in updater require the Windows host.
+              Use Settings → Plugins for creative tools. Ask “What plugins are installed?” here for
+              a local check. Changes supports local edits and up to eight text assignments.
+              Terminal access and the built-in updater require the Windows host.
             </p>
           </details>
         </aside>
@@ -390,6 +406,13 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
             {edits ? 'Approval required' : folder ? 'Read-only' : 'Local'}
           </span>
         </header>
+        {pluginsOpen && (
+          <Dialog wide title="Plugins" onClose={() => showPlugins(false)}>
+            <Suspense fallback={<p role="status">Opening plugin settings…</p>}>
+              <PluginInstallers portable />
+            </Suspense>
+          </Dialog>
+        )}
         {knowledgeOpen && folder && (
           <Suspense fallback={<p role="status">Opening project knowledge…</p>}>
             <PortableKnowledge
@@ -584,7 +607,7 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                     }
                   }}
                   placeholder={
-                    folder ? 'Write a local note or ask about this project…' : 'Write a local note…'
+                    folder ? 'Write a local note or ask about this project…' : 'Write a note or ask which plugins are installed…'
                   }
                 />
                 <div>
@@ -603,6 +626,11 @@ export function Portable({ native = false }: { native?: boolean } = {}) {
                   >
                     <NotebookPen /> Save note
                   </button>
+                  {notebookPlugins && (
+                    <button disabled={locked || hub.blocked} onClick={() => send(true)}>
+                      Check plugins
+                    </button>
+                  )}
                   {folder && (
                     <button
                       className="primary"

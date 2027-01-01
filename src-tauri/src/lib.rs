@@ -5,6 +5,7 @@ mod page_preview;
 mod addons;
 mod provider_host;
 mod local_model;
+mod tool_runtime;
 mod providers;
 mod hub;
 #[cfg(windows)]

@@ -106,7 +106,7 @@ pub(crate) async fn audio_take(
         let request=cue.request(&id).map_err(|e|e.to_string())?;
         let (mut cmd, _locks)=prepare().map_err(|_|UNAVAILABLE)?;
         if rfd::MessageDialog::new().set_title("Prepare one local audio cue?")
-            .set_description("Open the verified Python companion with this cue and choose a folder to save it. No chat or project is sent. Account access and generation require separate confirmation. A verified take will return to this panel when the companion closes.")
+            .set_description("Open the verified local helper with this cue and choose a folder to save it. No chat or project is sent. Account access and generation require separate confirmation. A verified take will return to this panel when the companion closes.")
             .set_buttons(rfd::MessageButtons::YesNo).show()!=rfd::MessageDialogResult::Yes {
             return Ok(json!({"status":"cancelled"}));
         }

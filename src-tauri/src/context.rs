@@ -275,7 +275,7 @@ fn watermark(
     let visible = history
         .iter()
         .filter(|m| {
-            m["branch"] == task["branch"]
+            !yes(m, "pluginStatus") && m["branch"] == task["branch"]
                 && if m["run"] == run["id"] {
                     including_request
                 } else {
@@ -331,7 +331,10 @@ pub fn continuity(tx: &Tx, task: &Value, run: &Value) -> Result<Value> {
     // automatic reuse. Losing a source also invalidates prior continuity.
     notes.retain(|entry| !yes(entry, "stale"));
     let authorization = crate::connector::reader_scope(tx, &tx.get("projects", pid)?, task)?;
-    let history = tx.scoped("messages", pid, Some(chat))?;
+    // Local plugin status is a point-in-time UI answer. Reuse would add
+    // stale permission claims and idle prompt tokens to later turns.
+    let mut history = tx.scoped("messages", pid, Some(chat))?;
+    history.retain(|row| !yes(row, "pluginStatus"));
     let user=history.iter().filter(|m|crate::connector::may_reuse(m,&authorization)&&m["branch"]==task["branch"]&&(m["role"]=="user"||yes(m,"pinned"))&&m["text"]!="/compact"&&(!m["targets"].is_array()||yes(m,"pinned"))&&n(m,"revision")<=n(run,"turn")).map(|m|{
         let refs=m["attachments"].as_array().into_iter().flatten().map(|v|json!({"id":v["id"],"source":v["label"],"snapshot":v["snapshot"]})).collect::<Vec<_>>();
         json!({"id":m["id"],"role":m["role"],"text":m["text"],"sources":refs,"connectorSource":m["connectorSource"],"revision":m["revision"],"pinned":m["pinned"]})

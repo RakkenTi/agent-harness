@@ -74,7 +74,7 @@ fn sha(t: &str) -> bool {
 }
 
 impl Provider {
-    fn parse(bytes: &[u8], approved: &str) -> Result<Self> {
+    pub(crate) fn parse(bytes: &[u8], approved: &str) -> Result<Self> {
         ensure!(
             bytes.len() <= 262144 && sha(approved) && hash(bytes) == approved,
             "Unreviewed provider bytes."
@@ -177,7 +177,7 @@ impl Provider {
                 .all(|item| projects::within(root, item, true).is_ok_and(|p| p.is_file()))
         })
     }
-    fn public(&self) -> Value {
+    pub(crate) fn public(&self) -> Value {
         json!({"name":self.name,"id":self.id,"version":self.version.to_string(),"api":self.api,"digest":self.digest,"capabilities":self.capabilities,
       "connector":self.connector.as_ref().map(|c|json!({"name":c.name,"origin":c.origin})), "destination":self.release.as_ref().map(|r|&r["target"])})
     }

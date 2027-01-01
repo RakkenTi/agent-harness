@@ -287,7 +287,11 @@ impl Slot {
     }
 
     fn rename(&self, from: &CString, to: &CString, exchange: bool) -> Result<()> {
-        let fd = self.folder.as_raw_fd();
+        Self::rename_in(&self.folder, from, to, exchange)
+    }
+
+    pub(super) fn rename_in(folder: &File, from: &CString, to: &CString, exchange: bool) -> Result<()> {
+        let fd = folder.as_raw_fd();
         #[cfg(target_os = "linux")]
         let rc = unsafe {
             libc::renameat2(
@@ -322,7 +326,7 @@ impl Slot {
             rc == 0,
             "Atomic replacement failed. Check the journal and filesystem support."
         );
-        self.folder.sync_all()?;
+        folder.sync_all()?;
         Ok(())
     }
 

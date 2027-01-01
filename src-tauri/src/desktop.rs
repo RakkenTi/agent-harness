@@ -3,6 +3,8 @@ mod dictation;
 mod machine;
 mod tray_state;
 mod workspace;
+pub(crate) use workspace::recover::creative_status;
+mod adapter_install;
 use crate::{Harness, Request, store::*};
 use serde_json::{Value, json};
 use std::{sync::atomic::Ordering, thread, time::Duration};
@@ -1475,7 +1477,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(crate::page_preview::guarded(tauri::generate_handler![crate::page_preview::open_browser,crate::page_preview::controls::browser_control,workspace::open_workspace,workspace::desktop_tools,workspace::audio::audio_take,workspace::recover::restore_companions,workspace::recover::manage_companions,workspace_ready,maintenance_reply,update_app,snapshot,replay,swarm_history,event_history,worker_files,dispatch,storage,connector,operating_status,release_preview,release_folder,startup,handle_notice,playtest,retry_timing,stop_playtest,save_artifact,recall,terminal,open_external,command_catalog,resolve_mode,preview_route,library,knowledge,addons,providers,provider_check,google_status,dictation::windows_dictation,dictation::stop_dictation,local_model,direct_api,crate::hub::hub,review,capabilities,setup_tool,quit,checkpoint::quit_reply,pick_project,refresh_index,list_folder,search_files,preview,attach,media,set_trust,helper_status,helper_action,machine::setup_machine,decline_runtime,crate::panels::detach]))
+        .invoke_handler(crate::page_preview::guarded(tauri::generate_handler![crate::page_preview::open_browser,crate::page_preview::controls::browser_control,workspace::open_workspace,workspace::desktop_tools,workspace::audio::audio_take,workspace::recover::restore_companions,workspace::recover::manage_companions,adapter_install::project_adapter,workspace_ready,maintenance_reply,update_app,snapshot,replay,swarm_history,event_history,worker_files,dispatch,storage,connector,operating_status,release_preview,release_folder,startup,handle_notice,playtest,retry_timing,stop_playtest,save_artifact,recall,terminal,open_external,command_catalog,resolve_mode,preview_route,library,knowledge,addons,providers,provider_check,google_status,dictation::windows_dictation,dictation::stop_dictation,local_model,direct_api,crate::hub::hub,review,capabilities,setup_tool,quit,checkpoint::quit_reply,pick_project,refresh_index,list_folder,search_files,preview,attach,media,set_trust,helper_status,helper_action,machine::setup_machine,decline_runtime,crate::panels::detach]))
         .build(context);
         match app {
             Ok(app) => app.run(move |app, event| {

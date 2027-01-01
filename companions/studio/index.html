@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'; img-src blob:; media-src blob:">
+<title>Studio · Agent Harness</title>
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="media.css">
+<script defer src="scene.js"></script>
+<script defer src="map.js"></script>
+<script defer src="mesh.js"></script>
+<script defer src="glb.js"></script>
+<script defer src="media.js"></script>
+<script defer src="effects.js"></script>
+<script defer src="interactive.js"></script>
+<script defer src="studio.js"></script>
+</head>
+<body>
+<header><h1>Studio</h1><nav aria-label="Workspace"><button aria-pressed="true" id="scenes">Scenes</button><button aria-pressed="false" id="mesh">Mesh</button><button aria-pressed="false" id="media">Media</button><button aria-pressed="false" id="interactive">Interactive</button><button aria-pressed="false" id="review">Feedback <span id="count">0</span></button></nav><button id="open" class="primary">Open files</button>
+<input hidden id="files" type="file" multiple accept=".json,.obj,.glb,.html,.htm,.tscn,.gdshader,image/png,image/jpeg,image/webp,image/gif,video/*,audio/*"></header>
+<main>
+<div id="status" role="status">Local files only · No uploads or model calls</div>
+<details id="renders" hidden><summary id="renderName"></summary><div id="jobs"></div><button id="closeRenders">Close history</button></details>
+<section id="scenePanel" aria-label="Scenes">
+<div id="intro">
+<svg viewBox="0 0 132 90" width="132" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+<path d="M6 56 65 24 126 56 66 87Z M25 47V26L48 14 71 26V47L48 60Z M48 60V38L25 26 M48 38 71 26 M80 30 94 5 111 37 95 45 80 37Z M94 5 95 45 M65 70 79 63 89 68 76 75Z"/></svg>
+<h2>Inspect a scene</h2>
+<p>Export a scene report from the Blender or Godot extension. Open the JSON here to compare versions and propose changes.</p>
+<button id="reportOpen">Choose scene reports</button>
+<p>For images, sound and video, choose <button id="toMedia" class="link">Media</button>.</p>
+</div>
+<div id="desk" hidden>
+<div class="bar">
+<label>Report <select id="report"></select></label>
+<label>Compare with <select id="before"></select></label>
+<button id="closeReport">Close report</button>
+</div>
+<section id="runtime" aria-label="Recorded playtest" hidden></section>
+<div class="workspace">
+<aside><h2 id="sceneName">Scene</h2><p id="stats"></p>
+<label>Find a node <input type="search" id="filter" autocomplete="off"></label>
+<div id="nodes" aria-label="Scene nodes"></div>
+</aside>
+<div class="center"><div class="bar"><h2>Node positions</h2><button id="rotL" aria-label="Rotate left">↶</button><button id="rotR" aria-label="Rotate right">↷</button><button id="fit">Fit</button></div>
+<canvas tabindex="0" aria-label="Scene positions. Use left and right arrows to turn, plus and minus to zoom. Select objects in the node list." id="canvas"></canvas>
+<p id="mapInfo"></p><details id="validation"><summary>Validation</summary><div id="issues"></div></details>
+</div>
+<aside id="editor"><h2>Inspector</h2><div id="details"></div>
+<section id="proposal">
+<label>Propose <select id="op"></select></label>
+<div id="values"></div>
+<button id="stage">Stage edit</button></section>
+<label>Feedback <textarea id="comment" maxlength="1200" rows="3" placeholder="What should change?"></textarea></label>
+<button id="note">Add to feedback</button>
+</aside>
+</div>
+<section class="changes"><div class="bar"><h2>Pending edits</h2><button class="primary" id="download">Save proposal</button></div>
+<div id="changes"></div><p>Nothing is applied here. Review the proposal against the original scene in its editor.</p></section>
+</div>
+</section>
+<section id="meshPanel" hidden aria-label="Mesh preview">
+<div class="bar"><h2 id="meshName">Mesh preview</h2><button id="meshChoose">Open OBJ or GLB</button></div>
+<p id="meshInfo">Choose one or two triangulated OBJ or self-contained GLB files to review animation, geometry and embedded base colors locally.</p>
+<div id="meshView" hidden>
+<div class="bar">
+<button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="resetView">Fit</button>
+<label><input type="checkbox" id="edge"> Edges</label>
+<label><input type="checkbox" id="materials" checked> Materials</label>
+<label>Light <input type="range" min="-314" max="314" value="-65" id="light"></label>
+<button id="compareModel">Compare model</button>
+<input type="file" id="referenceFile" accept=".obj,.glb" hidden>
+<button id="closeComparison" hidden>Close comparison</button>
+</div>
+<div id="modelPair">
+<div><p id="primaryCaption" hidden></p>
+<canvas id="model" tabindex="0" aria-label="Mesh. Drag or use arrow keys to rotate. Plus and minus zoom. Home resets the view."></canvas>
+</div>
+<div id="referencePanel" hidden><p id="referenceCaption"></p>
+<canvas id="referenceModel" tabindex="0" aria-label="Comparison mesh. Drag or use arrows to rotate both models."></canvas>
+</div>
+</div>
+<details id="materialInfo" hidden><summary>Material preview</summary><div id="materialList"></div></details>
+<div class="bar" id="motion" hidden>
+<label>Animation <select id="clip"></select></label>
+<button id="playMotion">Play</button>
+<input id="scrub" aria-label="Animation time in seconds" type="range" min="0" step="0.001" value="0">
+<span id="timecode"></span>
+<label>Speed <select id="motionRate"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+</div>
+<div id="referenceMotion" class="bar" hidden>
+<label>Comparison clip <select id="referenceClip"></select></label>
+<label id="linkTimeLabel"><input type="checkbox" id="linkTime" checked> Link seconds</label>
+<input id="referenceScrub" aria-label="Comparison time in seconds" type="range" min="0" step="0.001" value="0">
+<span id="referenceTime"></span>
+</div>
+<div class="bar"><label id="noteForLabel" hidden>Note for <select id="noteFor"><option value="primary">A</option><option value="reference">B</option></select></label>
+<button id="markPose">Mark pose</button></div>
+<div class="bar" id="markedPose" hidden><span id="poseInfo"></span><button id="clearPose">Clear mark</button></div>
+<p>Drag to rotate or use the arrow keys. The exported note includes the current view.</p>
+<label>Feedback <textarea id="meshNote" maxlength="1200" rows="2" placeholder="What should change in this view?"></textarea></label>
+<button id="saveMeshNote">Add to feedback</button>
+</div>
+</section>
+<section id="mediaPanel" aria-label="Media" hidden></section>
+<section id="interactivePanel" aria-label="Interactive previews" hidden>
+<div class="bar"><h2>Interactive preview</h2><button id="exampleScene">Try scene</button><button id="exampleShader">Try shader</button><button id="exampleWeb">Try web</button>
+<button id="choosePreview" class="primary">Open versions</button><input hidden type="file" id="previewFiles" multiple accept=".tscn,.gdshader,.html,.htm"></div>
+<p>Choose one or two versions. Inspect Godot 2D layouts and CPU particles, sample a canvas shader or try local HTML controls. Project scripts, links, styles and external assets stay inactive.</p>
+<div class="bar" id="previewTime" hidden>
+<button id="previewPlay">Play</button><button id="previewBack" aria-label="Previous preview frame">−1</button>
+<input type="range" id="previewSeek" aria-label="Preview frame" min="0" max="240" value="0" step="1">
+<button id="previewNext" aria-label="Next preview frame">+1</button><span id="previewClock"></span>
+<button id="previewReset">Reset inputs</button>
+<div class="bar" id="previewRange" role="group" aria-label="Playback range">
+<label>Speed <select id="previewSpeed" aria-label="Playback speed">
+<option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option>
+</select></label>
+<button id="previewIn">Set start</button><button id="previewOut">Set end</button>
+<output id="previewBounds" aria-live="polite"></output>
+<label><input id="previewLoop" type="checkbox"> Loop</label>
+<button id="previewFull">Full range</button>
+</div>
+</div>
+<div id="previewPair"></div>
+</section>
+<section id="feedbackPanel" aria-label="Feedback" hidden>
+<div class="bar"><h2>Feedback</h2><label><input id="allNotes" type="checkbox"> Select all</label><span role="status" id="noteTotal"></span><button class="primary" id="saveNotes">Export selected notes</button></div>
+<div id="noteGroups" class="bar" hidden><label>Asset version <select id="noteGroup"></select></label><button id="includeGroup">Include version</button><button id="excludeGroup">Exclude version</button><button id="saveGroups">Export by version</button></div>
+<p>Both exports include every checked note, including hidden versions. Export by version creates a review set with one document per asset hash. Review file names, scene details and wording before sharing.</p>
+<div id="notes"></div>
+</section>
+</main>
+</body></html>

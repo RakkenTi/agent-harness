@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Meshy prototypes · Agent Harness</title>
+  <link rel="stylesheet" href="desk.css">
+  <script src="../studio/glb.js" defer></script>
+  <script src="../studio/mesh.js" defer></script>
+  <script src="desk.js" defer></script>
+  <script src="ui.js" defer></script>
+</head>
+<body>
+<header>
+  <div><h1>Meshy prototypes</h1><p>Offline · Live spending disabled</p></div>
+  <div class="row"><button id="open">Open batch</button><button id="save">Save batch</button></div>
+</header>
+<main>
+  <section aria-labelledby="budget">
+    <div class="row"><h2 id="budget">Meshy credit plan</h2><button id="prices">Import prices</button></div>
+    <div class="columns">
+      <label>Per prototype <input id="job" type="number" min="0" max="1000000" value="0"></label>
+      <label>Whole batch <input id="batch" type="number" min="0" max="1000000" value="0"></label>
+      <label>Keep in reserve <input id="reserve" type="number" min="0" max="1000000" value="0"></label>
+    </div>
+    <p id="source">No price snapshot. Select a local get_balance JSON result.</p>
+    <div class="row"><strong id="total" aria-live="polite"></strong><button id="sheet" class="primary" disabled>Export proposal</button></div>
+    <p>Only reviewed drafts are priced. Export includes prompts and request IDs. No requests are sent, credits reserved or purchases authorized.</p>
+  </section>
+  <div class="split">
+    <div>
+      <section>
+        <h2>New prototype</h2>
+        <label>Describe one original object
+          <textarea id="prompt" maxlength="800" rows="4" spellcheck="false" placeholder="A small brass survey tripod with broad triangular feet"></textarea>
+        </label>
+        <label>Geometry model
+          <select id="model"><option>meshy-t3</option><option>meshy-t2.5</option><option>meshy-t2</option><option>meshy-t3-preview</option></select>
+        </label>
+        <div class="columns">
+          <label>Topology <select id="topology"></select></label>
+          <label>Target faces <input id="faces" type="number" min="100" value="2000"></label>
+        </div>
+        <p id="range"></p>
+        <p>For the optional terminal adapter, choose meshy-t3, meshy-t2.5 or meshy-t2. See README.md before sharing a prompt or spending credits.</p>
+        <button id="add" class="primary">Add to batch</button>
+      </section>
+      <section>
+        <h2 id="count">Batch</h2>
+        <div id="list"></div>
+      </section>
+    </div>
+    <section id="review">
+      <h2>Review</h2>
+      <p id="empty">Add a draft or open a saved batch. You can check a local task receipt and inspect an existing GLB here.</p>
+      <div id="details" hidden>
+        <h3 id="description"></h3>
+        <p id="properties"></p>
+        <p id="request"></p>
+        <div id="draft">
+          <label class="check"><input id="include" type="checkbox"> Include this draft in the local proposal</label>
+          <div class="row"><button id="copy">Copy to editor</button><button id="remove">Remove draft</button></div>
+        </div>
+        <hr>
+        <h3>Local result</h3>
+        <p id="state"></p>
+        <div class="row"><button id="task">Import task snapshot</button><button id="glb" hidden>Open local GLB</button></div>
+        <p id="stats"></p>
+        <div id="preview" hidden>
+          <canvas id="canvas" tabindex="0" aria-label="GLB preview. Drag or use arrow keys to orbit. Plus and minus zoom. Home resets."></canvas>
+          <div class="row"><button id="reset">Reset view</button><label class="check"><input type="checkbox" id="edges"> Show edges</label></div>
+        </div>
+        <div id="feedback" hidden>
+          <label>Review result <select id="verdict"><option>Pending</option><option>Accept</option><option>Adjust</option><option>Reject</option></select></label>
+          <label>Notes <textarea id="note" rows="3" maxlength="1000" spellcheck="false"></textarea></label>
+          <button id="record">Save feedback to batch</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <p id="notice" role="status" aria-live="polite">Save a batch to keep your work. Files and prompts stay on this device.</p>
+</main>
+<input hidden id="file" type="file">
+</body>
+</html>

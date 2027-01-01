@@ -4,6 +4,7 @@ use crate::store::*;
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::path::Path;
+pub(crate) mod awareness;
 mod packages;
 pub(crate) use packages::{
     API, PORTABLE, compatible_profile, manage, pin_for, prompt, recheck, requirements, verify_paths,

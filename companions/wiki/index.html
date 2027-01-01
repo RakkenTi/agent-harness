@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Game Wiki · Editorial desk</title>
+<link href="wiki.css" rel="stylesheet">
+<script defer src="wiki.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <div><small>Offline editorial desk</small><h1>Game Wiki</h1></div>
+  <div class="actions">
+    <button id="open">Open archive</button><button id="save" disabled>Save archive</button>
+    <button id="import">Import snapshot</button><button id="scene">Read Godot scene</button>
+    <button id="export" class="primary" disabled>Review export</button>
+    <button id="replacement" hidden>Review empty replacement</button>
+    <input type="file" id="file" accept=".json,.tsv,.csv" hidden>
+  </div>
+</header>
+<p role="status" id="notice">Private working copy in memory. Save an archive before closing.</p>
+<main>
+  <aside>
+    <div class="row"><h2>Library</h2><span id="count">0 pages</span></div>
+    <button id="history" disabled>Patch history</button>
+    <button id="check" disabled>Check source</button>
+    <button id="sources" disabled>Review sources</button>
+    <p>Compare a JSON, CSV, TSV or Godot file to its last imports. Mismatches go on hold. Only scenes check missing pages.</p>
+    <label>Search titles or IDs<input id="search" type="search" placeholder="Find a page"></label>
+    <label>Show<select id="filter"><option value="all">All pages</option><option value="draft">Drafts</option><option value="writing">Previous writing available</option><option value="public">Ready to export</option><option value="held">Restricted or held</option><option value="stale">Source mismatch</option><option value="unchecked">Source unchecked</option></select></label>
+    <nav aria-label="Wiki pages" id="pages"></nav>
+  </aside>
+  <section id="empty">
+    <small>Start a collection</small><h2>Bring in your first pages</h2>
+    <p>Choose <b>Import snapshot</b> to load a Game Wiki JSON file or extract stats from a CSV or TSV balance sheet. See the guide for an example CSV.</p>
+    <ol><li>Compare stats and writing with the previous version.</li><li>Choose which revision becomes canon.</li><li>Review public pages and save an offline website.</li></ol>
+    <p>Each new version starts as a draft. Only the latest approved revision can appear on the site. Omitted pages stay in your library. Hold any retired pages before export.</p>
+    <p>For local Godot stats, try <b>Read Godot scene</b> with a standalone text scene. Only explicitly marked public stats become drafts. The editor never runs the scene.</p>
+  </section>
+  <section id="editor" hidden>
+    <div class="row"><small id="kind"></small><span id="state"></span></div>
+    <h2 id="title"></h2>
+    <p id="origin"></p>
+    <p id="freshness"></p>
+    <label>Viewing revision<select id="revision"></select></label>
+    <article id="reading"></article>
+    <details id="compare" open>
+      <summary>Changes</summary>
+      <label>Compare with<select id="base"></select></label>
+      <div id="diff"></div>
+    </details>
+    <div id="controls">
+      <p id="restriction-warning" hidden></p>
+      <div id="writing-offer" hidden>
+        <p>The source wording stayed the same. Review the previous approved writing against the current stats before saving a draft.</p>
+        <button id="reuse">Review previous writing</button>
+      </div>
+      <div class="actions"><button class="primary" id="approve">Approve as canon</button><button id="hold">Hold from export</button><button id="edit">Edit draft</button><button id="retract" hidden>Retract and hold…</button></div>
+      <p>Canon stays in the archive. Private, spoiler, unreleased, held and draft pages never enter the website.</p>
+    </div>
+    <form id="draft" hidden>
+      <h3>New editorial revision</h3>
+      <label>Title<input id="heading" maxlength="140" required></label>
+      <label>Writing<textarea id="copy" rows="6" maxlength="16000"></textarea></label>
+      <fieldset><legend>Exclude from public export</legend>
+        <label><input type="checkbox" id="private"> Private</label>
+        <label><input type="checkbox" id="spoiler"> Spoiler</label>
+        <label><input type="checkbox" id="unreleased"> Unreleased</label>
+      </fieldset>
+      <p>Correct restricted content and stats in a new source version. Existing flags are locked.</p>
+      <button type="submit" class="primary">Save draft</button><button type="button" id="cancel">Cancel</button>
+    </form>
+  </section>
+</main>
+<dialog id="source-review" aria-labelledby="source-title">
+  <div class="row"><h2 id="source-title">Source freshness</h2><button id="source-close">Close</button></div>
+  <label>Linked source<select id="source-label"></select></label>
+  <p id="source-count" role="status"></p>
+  <nav id="source-pages" aria-label="Linked pages"></nav>
+  <p>Checks describe selected files at the time shown. Refresh an existing source by choosing its file again. New versions create drafts. New IDs need a separate import. Missing public scene markers withdraw approval and place pages on hold.</p>
+  <label><input id="complete-source" type="checkbox" autocomplete="off"> This JSON, CSV or TSV file covers the entire source. Withdraw approval and hold any missing linked pages.</label>
+  <p>To withdraw every linked page, select a JSON snapshot with the source label, version and an empty entries list. Review the affected pages before confirming.</p>
+  <button id="refresh" class="primary">Refresh linked pages…</button>
+</dialog>
+<dialog id="patches" aria-labelledby="patch-title">
+  <div class="row"><h2 id="patch-title">Patch history</h2><button id="dismiss">Close</button></div>
+  <label>Source and version<select id="patch"></select></label>
+  <p>Each page compares the original import to its preceding source revision. Editorial changes stay in the page history. Select a page to inspect that import.</p>
+  <p id="patch-count" role="status"></p>
+  <nav id="changes" aria-label="Source changes"></nav>
+</dialog>
+<dialog id="preview" aria-labelledby="preview-title">
+  <h2 id="preview-title">Review the public website</h2>
+  <p id="summary"></p><div id="public"></div>
+  <label><input type="checkbox" id="reviewed"> I reviewed every visible field for private information, spoilers and unreleased material.</label>
+  <div class="actions"><button id="download" class="primary" disabled>Save static HTML</button><button id="close">Return to editor</button></div>
+</dialog>
+</body></html>

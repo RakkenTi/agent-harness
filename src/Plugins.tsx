@@ -4,6 +4,8 @@ import type { Context } from './App'
 import { useState } from 'react'
 import { Addons } from './Addons'
 import { LocalPackages } from './LocalPackages'
+import { PluginInstallers } from './PluginInstallers'
+import { ProjectAdapterInstaller } from './ProjectAdapterInstaller'
 
 function extensionProject(p: Project) {
   return !!p.extensionMatch && !!p.provider?.digest
@@ -26,6 +28,7 @@ export function available(p: Project, name: string) {
 }
 export function Plugins({ ctx }: { ctx: Context }) {
   const { project: p } = ctx
+  const [expanded, setExpanded] = useState(false)
   const provider=p.provider
   const catalog=[...packages]
   if(provider?.digest && extensionProject(p)) {
@@ -57,10 +60,15 @@ export function Plugins({ ctx }: { ctx: Context }) {
     }
   }
   return (
-    <details>
+    <details onToggle={(event) => {
+      if (event.target === event.currentTarget) setExpanded(event.currentTarget.open)
+    }}>
       <summary>Plugins · {p.name}</summary>
-      <LocalPackages key={p.id} ctx={ctx} />
-      <Addons key={p.id} project={p.id} permission={p.permission}
+      {expanded && import.meta.env.VITE_OFFLINE_WORKSPACE === '1' &&
+        import.meta.env.VITE_DESKTOP_TOOLS === '1' && <PluginInstallers key={'creative-' + p.id} />}
+      {expanded && <ProjectAdapterInstaller key={'adapter-' + p.id} />}
+      <LocalPackages key={'packages-' + p.id} ctx={ctx} />
+      <Addons key={'mcp-' + p.id} project={p.id} permission={p.permission}
         globalSafe={!!(ctx.state.settings.find(v => v.id === 'global') as {pluginSafeMode?:boolean} | undefined)?.pluginSafeMode} />
       <h4>Project integrations</h4>
       {provider?.error && <p role="alert">{provider.error}</p>}

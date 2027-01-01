@@ -139,7 +139,7 @@ def deb(image, package, version, temp):
     libraries = deps.removeprefix("shlibs:Depends=")
     # Runtime helpers are invoked by path. dpkg-shlibdeps only sees libraries.
     for name in ("libayatana-appindicator3-1", "git", "bubblewrap", "curl",
-                 "libsecret-tools", "hicolor-icon-theme"):
+                 "libsecret-tools", "hicolor-icon-theme", "python3-tk", "libglib2.0-bin", "xdg-utils"):
         if not any(dep.strip().split()[0] == name for dep in libraries.split(",")):
             libraries += ", " + name
     control.write_text(f"""Package: {PACKAGE}
@@ -149,6 +149,7 @@ Section: devel
 Priority: optional
 Maintainer: Agent Harness <packaging@example.invalid>
 Depends: {libraries}
+Recommends: mpg123
 Description: Agent Harness desktop workspace
 """, encoding="utf-8")
     run("dpkg-deb", "--root-owner-group", "--build", root, package)
@@ -184,7 +185,7 @@ def fedora(image, package, version, temp):
 Version: {version}
 Release: 1%{{?dist}}
 Summary: Local desktop workspace for supervised agents
-License: MIT
+License: MIT AND GPL-3.0-or-later
 ExclusiveArch: x86_64
 Source0: {EXE}
 Source1: {ID}.desktop
@@ -196,6 +197,10 @@ Requires: /usr/bin/curl
 Requires: /usr/bin/secret-tool
 Requires: bubblewrap
 Requires: hicolor-icon-theme
+Requires: python3-tkinter
+Requires: /usr/bin/gio
+Requires: /usr/bin/xdg-open
+Recommends: mpg123
 %global debug_package %{{nil}}
 %global __strip /usr/bin/true
 %global _build_id_links none
@@ -231,8 +236,10 @@ install -pDm644 %{{SOURCE4}} %{{buildroot}}%{{_licensedir}}/{PACKAGE}/THIRD-PART
     }, "RPM paths, permissions or file digests changed")
     require(not run("rpm", "-qp", "--scripts", built), "Unexpected RPM scriptlet")
     require("libwebkit2gtk-4.1" in run("rpm", "-qp", "--requires", built), "Missing WebKit dependency")
-    # This initial build has no signing key. Verify the payload now and require
-    # full RPM signature verification in the separate publication step.
+    # The release distributes a manual RPM with its own SHA-256 receipt.
+    requires = run("rpm", "-qp", "--requires", built).splitlines()
+    require({"python3-tkinter", "/usr/bin/gio", "/usr/bin/xdg-open"} <= set(requires),
+            "Missing creative tool runtime dependencies")
     archive = subprocess.check_output(["rpm2cpio", built])
     names = subprocess.check_output(["cpio", "--quiet", "-it"], input=archive).decode().splitlines()
     require(sorted(names) == sorted("." + name for name in expected), "RPM archive inventory changed")
@@ -287,6 +294,31 @@ def mac(image, package, version, temp):
     run("codesign", "--verify", "--strict", restored)
 
 
+def verify_plugins(image, target):
+    """Require release images to carry the exact reviewed tool payloads."""
+    base = ROOT / ".lab/release-kits"
+    pins = json.loads((base / "pins.json").read_bytes())
+    require(set(pins) == {"workspace", "tools"}, "Missing release kits")
+    data = image.read_bytes()
+    for kind in ("Workspace", "Tools"):
+        key = pins[kind.lower()]
+        require(re.fullmatch(r"[a-f0-9]{64}", key) and key.encode() in data, "Missing manifest pin")
+        directory = base / f"{kind}-{key[:16]}"
+        manifest = directory / "contents.json"
+        require(digest(manifest) == key and manifest.read_bytes() in data, "Embedded manifest differs")
+        files = json.loads(manifest.read_bytes())["files"]
+        for name, pin in files.items():
+            f = directory / name
+            require(f.resolve() == f and f.is_relative_to(directory) and digest(f) == pin,
+                    "Unverified release input")
+            require(f.read_bytes() in data, f"Missing embedded file {name}")
+        if kind == "Tools":
+            expected = {"windows": {"agent-tools.exe"}, "macos": {"agent-tools"}}.get(target, set())
+            require({n for n in files if n.startswith("agent-tools")} == expected, "Wrong helper platform")
+    js = [f.read_bytes() for f in (ROOT / "dist/assets").glob("*.js")]
+    require(any(b"Install creative tools" in content for content in js), "Missing plugin installation UI")
+
+
 def package_native(target, version):
     manifests(version)
     notices()
@@ -295,6 +327,7 @@ def package_native(target, version):
     image = ROOT / "src-tauri/target/release" / (SOURCE_EXE + (".exe" if target == "windows" else ""))
     require(image.is_file() and not image.is_symlink(), "Missing application image")
     verify_image(image, target)
+    verify_plugins(image, target)
     output = ROOT / "dist" / target
     require(not output.is_symlink() and not output.parent.is_symlink(), "Unexpected output path")
     output.mkdir(parents=True, exist_ok=True)

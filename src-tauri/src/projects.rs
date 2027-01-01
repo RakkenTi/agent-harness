@@ -642,6 +642,7 @@ pub fn resolve(tx: &Tx, project: &str, chip: &Value, query: &str) -> Result<Valu
             let messages = tx
                 .scoped("messages", other, Some(key))?
                 .into_iter()
+                .filter(|m| !yes(m, "pluginStatus"))
                 .filter(|m| {
                     m["connectorSource"].is_null()
                         || (other == project && crate::connector::may_reuse(m, &access))

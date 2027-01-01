@@ -24,6 +24,12 @@ The portable desktop can coordinate up to eight independent text assignments. Wi
 
 On Windows, inspect an assignment in **Activity** and use **Ask in side chat** for a local status check. Use **Verification** for technical evidence. A successful check and your approval are recorded separately.
 
+## Install the six creative tools
+
+In version 1.0.1, open **Settings → Plugins → Install creative tools**. Review the local installation for your account. Open Studio or Game Wiki, or choose the setup action for Blender or Godot. The two editor add-ons need separate installation and activation in their editor. ElevenLabs and Meshy offer local planning and separate approval for paid generation. See the [tool guides](companions/README.md).
+
+Ask “What can you do with the Godot plugin?” to check what the desktop can tell you locally. A verified installation alone cannot establish that an editor or provider is connected. No account, network request or generation is needed for this status check.
+
 ## Before running a worker
 
 * Install and sign in to a compatible local Codex CLI for account-backed requests. Availability depends on the CLI, your account and the requested capability. No model, account, API credit or subscription is included.
@@ -34,6 +40,6 @@ On Windows, inspect an assignment in **Activity** and use **Ask in side chat** f
 
 ## Release policy
 
-Version 1.0.0 uses a separate application identity and profile. Installation is manual. The downloads carry SHA-256 checksums and have no publisher signature. The Apple silicon bundle uses an ad hoc code signature and is unnotarized. There is no configured automatic update source. Keep your operating system's trust settings in place.
+Version 1.0.1 uses the same application identity and profile as 1.0.0. Quit and back up the profile before a manual upgrade. The downloads carry SHA-256 checksums and have no publisher signature. The Apple silicon bundle uses an ad hoc code signature and is unnotarized. There is no configured automatic update source. Keep your operating system's trust settings in place.
 
-Original project code is available under the [MIT License](LICENSE). Dependencies retain their own [licenses and notices](THIRD-PARTY-NOTICES.txt).
+Original project code is available under the [MIT License](LICENSE). The separate [Blender extension](companions/blender-live/) uses GPL-3.0-or-later. Dependencies retain their own [licenses and notices](THIRD-PARTY-NOTICES.txt).

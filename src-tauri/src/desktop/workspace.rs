@@ -1,6 +1,7 @@
 //! Optional offline companion. The build pins a manifest, never a project or UI-supplied path.
 //! Use the desktop browser so no companion document gets a Harness webview or IPC access.
 use super::{Harness, Reply, State, ipc};
+use crate::tool_runtime::{self, HOST, HOST_LIMIT, MIB, TOOLS_LIMIT};
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
@@ -37,6 +38,8 @@ fn verify(base: &Path, pin: &str) -> Result<(PathBuf, Vec<File>)> {
 fn bundle(base: &Path, pin: &str, prefix: &str, entry: &str) -> Result<(PathBuf, Vec<File>)> {
     ensure!(crate::broker::is_digest(pin), "Invalid workspace identity");
     let root = base.join(format!("{prefix}-{}", &pin[..16]));
+    // Keep names stable from verification through the consent dialog and launch.
+    let mut locked = crate::feed::local::lock_directory(&root)?;
     let (manifest, data) = checked(&root, "contents.json", pin, 65536)?;
     #[derive(serde::Deserialize)]
     struct Contents {
@@ -62,6 +65,14 @@ fn bundle(base: &Path, pin: &str, prefix: &str, entry: &str) -> Result<(PathBuf,
             }
         }
         for (dir, expected) in inventory {
+            if dir != root {
+                // The ordered inventory already holds this directory's parents.
+                locked.push(
+                    crate::feed::local::lock_directory(&dir)?
+                        .pop()
+                        .context("Missing companion directory")?,
+                );
+            }
             let meta = dir.symlink_metadata()?;
             use std::os::windows::fs::MetadataExt;
             ensure!(
@@ -79,11 +90,17 @@ fn bundle(base: &Path, pin: &str, prefix: &str, entry: &str) -> Result<(PathBuf,
             ensure!(actual == expected, "Unexpected tool package contents");
         }
     }
-    let mut remaining = 8 * 1024 * 1024;
-    let mut locked = vec![manifest];
+    let tools = matches!(prefix, "Tools" | "Inactive-Tools");
+    let mut remaining = if tools { TOOLS_LIMIT } else { 8 * MIB };
+    locked.push(manifest);
     for (name, digest) in files {
-        let (handle, bytes) = checked(&root, &name, &digest, remaining.min(1024 * 1024))?;
-        remaining -= bytes.len() as u64;
+        let limit = if tools && name == HOST {
+            HOST_LIMIT
+        } else {
+            MIB
+        };
+        let (handle, bytes) = checked(&root, &name, &digest, remaining.min(limit) as u64)?;
+        remaining -= bytes.len();
         locked.push(handle);
     }
     Ok((root.join(entry), locked))
@@ -130,6 +147,16 @@ impl ToolTarget {
         }
     }
 
+    fn route(self) -> &'static str {
+        match self {
+            Self::Blender => "blender",
+            Self::Godot => "godot",
+            Self::Voice => "voice",
+            Self::Mesh => "mesh",
+            Self::Changes => "changes",
+        }
+    }
+
     fn title(self) -> &'static str {
         match self {
             Self::Blender => "Blender add-on setup",
@@ -151,8 +178,8 @@ pub(super) async fn open_workspace(
     if window.label() != "main" || !window.is_visible().unwrap_or(false) {
         return Err("Open the workspace from the main chat.".into());
     }
-    let pin =
-        option_env!("HARNESS_DESKTOP_WORKSPACE_MANIFEST").ok_or("This build has no offline workspace.")?;
+    let pin = option_env!("HARNESS_DESKTOP_WORKSPACE_MANIFEST")
+        .ok_or("This build has no offline workspace.")?;
     let h = h.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = ipc(&h,true)?;
@@ -172,62 +199,21 @@ pub(super) async fn open_workspace(
     }).await.map_err(|_| "Workspace launch interrupted.".to_owned())?
 }
 
-fn tool_command(
+fn verified_tools(
     base: &Path,
-    home: &Path,
-    host: &str,
-    digest: &str,
     tools: &str,
     workspace: &str,
     target: Option<ToolTarget>,
-) -> Result<(std::process::Command, Vec<File>)> {
-    ensure!(host.ends_with("/pythonw.exe"), "Unsupported local runtime");
-    let (runtime, _) = checked(home, host, digest, 1024 * 1024)?;
+) -> Result<Vec<File>> {
     let script = target.map_or("desktop.pyw", ToolTarget::entry);
-    let (entry, mut handles) = bundle(base, tools, "Tools", script)?;
-    let (index, browser) = verify(base, workspace)?;
+    let (_, mut handles) = bundle(base, tools, "Tools", script)?;
+    let (_, browser) = verify(base, workspace)?;
     handles.extend(browser);
-    handles.push(runtime);
-    let mut cmd = std::process::Command::new(home.join(host));
-    cmd.current_dir(base.join(format!("Tools-{}", &tools[..16])))
-        .env_clear()
-        .env("USERPROFILE", home)
-        .args(["-I", "-B", "-S"])
-        .arg(entry)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    match target {
-        None => {
-            cmd.args(["--kit", tools, "--workspace", workspace]);
-        }
-        Some(editor @ (ToolTarget::Blender | ToolTarget::Godot)) => {
-            let name = match editor {
-                ToolTarget::Blender => "blender",
-                _ => "godot",
-            };
-            cmd.arg("--workspace")
-                .arg(index.parent().context("Missing workspace")?)
-                .args(["--manifest-sha256", workspace, "--editor", name]);
-        }
-        _ => {}
-    }
-    for name in [
-        "SystemRoot",
-        "WINDIR",
-        "TEMP",
-        "TMP",
-        "LOCALAPPDATA",
-        "APPDATA",
-    ] {
-        if let Some(value) = std::env::var_os(name) {
-            cmd.env(name, value);
-        }
-    }
-    Ok((cmd, handles))
+    Ok(handles)
 }
 
-const UNAVAILABLE: &str = "Desktop tools or their Python runtime are missing or changed. Restore the reviewed versions before opening.";
+const UNAVAILABLE: &str =
+    "Creative tools are missing or changed. Check installed tools in Settings → Plugins.";
 
 fn prepare() -> Result<(std::process::Command, Vec<File>)> {
     prepare_for(None)
@@ -235,16 +221,16 @@ fn prepare() -> Result<(std::process::Command, Vec<File>)> {
 
 fn prepare_for(target: Option<ToolTarget>) -> Result<(std::process::Command, Vec<File>)> {
     let exe = std::env::current_exe()?;
-    let home = crate::process::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Profile)?;
-    tool_command(
-        exe.parent().context("Missing installation")?,
-        &home,
-        option_env!("HARNESS_DESKTOP_TOOL_HOST").context("Missing runtime")?,
-        option_env!("HARNESS_DESKTOP_TOOL_HOST_SHA256").context("Missing runtime identity")?,
+    let base = exe.parent().context("Missing installation")?;
+    let handles = verified_tools(
+        base,
         option_env!("HARNESS_DESKTOP_TOOLS_MANIFEST").context("Missing tool identity")?,
         option_env!("HARNESS_DESKTOP_WORKSPACE_MANIFEST").context("Missing workspace identity")?,
         target,
-    )
+    )?;
+    ensure!(tool_runtime::available(base), "Missing bundled helper");
+    let cmd = tool_runtime::command(base, target.map_or("desktop", ToolTarget::route))?;
+    Ok((cmd, handles))
 }
 
 pub(crate) mod audio;
@@ -268,7 +254,7 @@ pub(super) async fn desktop_tools(
         if inspect {return Ok(())}
         if rfd::MessageDialog::new()
             .set_title(format!("Open {}?", target.map_or("desktop tools", ToolTarget::title)))
-            .set_description("Start the verified local tools in Python with your Windows permissions? No project or chat is shared. Connecting an account, sending a request or changing files requires a separate action.")
+            .set_description("Start the verified local helper with your Windows permissions? No project or chat is shared. Connecting an account, sending a request or changing files requires a separate action.")
             .set_buttons(rfd::MessageButtons::YesNo)
             .show() != rfd::MessageDialogResult::Yes {return Err("Desktop tools launch cancelled.".to_owned())}
         ensure_current(&window)?;
@@ -316,7 +302,11 @@ mod tests {
         };
         let (root, tools) = kit(
             "Tools",
-            &["editor-setup/editor_setup.py", "voice-studio/voice_window.py"],
+            &[
+                "editor-setup/editor_setup.py",
+                "voice-studio/voice_window.py",
+                HOST,
+            ],
         )?;
         let (workspace, web) = kit("Workspace", &["index.html", "studio/index.html"])?;
         let studio = serde_json::from_str::<WorkspaceTarget>(r#""studio""#)?;
@@ -325,28 +315,23 @@ mod tests {
             workspace.join("studio/index.html")
         );
         assert!(bundle(home, &web, "Workspace", WorkspaceTarget::Wiki.entry()).is_err());
-        fs::create_dir(home.join("runtime"))?;
-        fs::write(home.join("runtime/pythonw.exe"), "fixture")?;
-        let command = |target| {
-            tool_command(
-                home,
-                home,
-                "runtime/pythonw.exe",
-                &sha(b"fixture"),
-                &tools,
-                &web,
-                Some(target),
-            )
+        let command = |target| -> Result<_> {
+            let locks = verified_tools(home, &tools, &web, Some(target))?;
+            let cmd = tool_runtime::configured(home, target.route(), &tools, &web)?;
+            Ok((cmd, locks))
         };
         for editor in ["blender", "godot"] {
             let (cmd, _locks) = command(serde_json::from_value(serde_json::json!(editor))?)?;
-            let args = cmd.get_args().collect::<Vec<_>>();
-            assert_eq!(args[3], root.join("editor-setup/editor_setup.py").as_os_str());
-            assert_eq!(args[4], "--workspace");
-            assert_eq!(args[5], workspace.as_os_str());
-            assert_eq!(&args[6..], ["--manifest-sha256", &web, "--editor", editor]);
+            assert_eq!(cmd.get_program(), root.join(HOST).as_os_str());
+            assert_eq!(
+                cmd.get_args().collect::<Vec<_>>(),
+                ["--route", editor, "--kit", &tools, "--workspace", &web]
+            );
         }
-        assert_eq!(command(ToolTarget::Voice)?.0.get_args().count(), 4);
+        assert_eq!(
+            command(ToolTarget::Voice)?.0.get_args().nth(1).unwrap(),
+            "voice"
+        );
         assert!(command(ToolTarget::Changes).is_err());
         fs::write(root.join("voice-studio/voice_window.py"), "changed")?;
         assert!(command(ToolTarget::Blender).is_err());
@@ -358,42 +343,32 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let home = dir.path();
         let sha = |b: &[u8]| format!("{:x}", Sha256::digest(b));
-        let make = |prefix: &str, entry: &str| -> Result<_> {
-            let data = serde_json::to_vec(&serde_json::json!({"files":{(entry):sha(b"demo")}}))?;
+        let make = |prefix: &str, entries: &[&str]| -> Result<_> {
+            let files: BTreeMap<_, _> = entries.iter().map(|&file| (file, sha(b"demo"))).collect();
+            let data = serde_json::to_vec(&serde_json::json!({"files":files}))?;
             let pin = sha(&data);
             let root = home.join(format!("{prefix}-{}", &pin[..16]));
             fs::create_dir(&root)?;
             fs::write(root.join("contents.json"), data)?;
-            fs::write(root.join(entry), "demo")?;
+            for name in entries {
+                fs::write(root.join(name), b"demo")?;
+            }
             Ok((root, pin))
         };
-        let (root, tools) = make("Tools", "desktop.pyw")?;
-        let (_, web) = make("Workspace", "index.html")?;
-        fs::create_dir(home.join("runtime"))?;
-        fs::write(home.join("runtime/pythonw.exe"), "fixture")?;
-        let prepare = || {
-            tool_command(
-                home,
-                home,
-                "runtime/pythonw.exe",
-                &sha(b"fixture"),
-                &tools,
-                &web,
-                None,
-            )
-        };
+        let (root, tools) = make("Tools", &["desktop.pyw", HOST])?;
+        let (_, web) = make("Workspace", &["index.html"])?;
+        let prepare = || verified_tools(home, &tools, &web, None);
         {
-            let (cmd, _locks) = prepare()?;
-            assert_eq!(cmd.get_program(), home.join("runtime/pythonw.exe"));
-            assert_eq!(
-                cmd.get_args().take(3).collect::<Vec<_>>(),
-                ["-I", "-B", "-S"]
-            );
+            let _locks = prepare()?;
+            let cmd = tool_runtime::configured(home, "desktop", &tools, &web)?;
+            assert_eq!(cmd.get_program(), root.join(HOST).as_os_str());
+            assert!(fs::write(root.join(HOST), "cannot overwrite while in use").is_err());
+            assert!(fs::rename(&root, home.join("moved")).is_err());
         }
         fs::create_dir(root.join("__pycache__"))?;
         assert!(prepare().is_err());
         fs::remove_dir(root.join("__pycache__"))?;
-        fs::write(home.join("runtime/pythonw.exe"), "changed")?;
+        fs::write(root.join(HOST), "changed")?;
         assert!(prepare().is_err());
         Ok(())
     }
@@ -411,7 +386,11 @@ mod tests {
         fs::write(root.join("index.html"), "page")?;
         assert!(verify(base.path(), &pin).is_err());
         fs::write(root.join("app/main.js"), "script")?;
-        assert_eq!(verify(base.path(), &pin)?.0, root.join("index.html"));
+        {
+            let (index, _locks) = verify(base.path(), &pin)?;
+            assert_eq!(index, root.join("index.html"));
+            assert!(fs::rename(root.join("app"), root.join("moved")).is_err());
+        }
         fs::write(root.join("app/main.js"), "changed")?;
         assert!(verify(base.path(), &pin).is_err());
         fs::write(root.join("contents.json"), "{}")?;

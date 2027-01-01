@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Voice Studio · Agent Harness</title>
+<link rel="stylesheet" href="studio.css">
+<script defer src="desk.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>Voice Studio</h1>
+  <button id="open">Open session</button>
+  <button id="save" class="primary">Save session</button>
+  <input id="file" type="file" hidden>
+</header>
+<main>
+  <p id="notice" role="status">Offline · Save a session before closing. Keep the original audio files.</p>
+  <div class="desk">
+    <aside>
+      <h2>Cast</h2>
+      <p>Load a local ElevenLabs voice list or add a voice by ID. Never enter an API key.</p>
+      <button id="catalogue">Import voice list</button>
+      <details><summary>Add a voice</summary>
+        <form id="voiceForm">
+          <label>Display name<input id="name" required maxlength="150"></label>
+          <label>Voice ID<input id="identifier" required maxlength="96" autocomplete="off"></label>
+          <button>Add to list</button>
+        </form>
+      </details>
+      <form id="castForm">
+        <label>Find a voice<input id="search" type="search" placeholder="Name or ID"></label>
+        <label>Voice<select id="voice" required></select></label>
+        <label>Character<input id="role" required maxlength="80" placeholder="Conductor"></label>
+        <button id="assign">Assign voice</button>
+      </form>
+      <p>Recasting applies to new lines and revisions. Choose a character below to recast.</p>
+      <nav id="cast" aria-label="Characters"></nav>
+    </aside>
+    <section>
+      <div class="bar"><h2>Cue sheet</h2><button id="script">Import TSV</button><button id="add" class="primary">New cue</button></div>
+      <label>Show<select id="filter"><option>All</option><option>Queued</option><option>Review</option><option>Adjust</option><option>Rejected</option><option>Accepted</option></select></label>
+      <p id="count"></p>
+      <nav id="queue" aria-label="Cues"></nav>
+      <p id="empty">Assign a voice to start a dialogue line, or choose New cue for a sound effect.</p>
+    </section>
+    <section>
+      <h2>Take review</h2>
+      <p id="pick">Choose a cue to attach local audio, listen and record a decision.</p>
+      <div id="review" hidden>
+        <label>Revision<select id="version"></select></label>
+        <h3 id="speaker"></h3>
+        <blockquote id="words"></blockquote>
+        <p id="direction"></p>
+        <p id="estimate"></p>
+        <div class="bar"><button id="revise">Revise cue</button><button id="attach">Attach take</button></div>
+        <details>
+          <summary>Prepare an ElevenLabs take</summary>
+          <p>Export only this text, voice ID or effect duration and a new request ID. Direction, other lines, notes and audio stay here. Each attempt needs separate review in the desktop window or terminal.</p>
+          <button id="exportCue">Export current cue</button>
+        </details>
+        <div id="player" hidden>
+          <label>Take<select id="takes"></select></label>
+          <audio id="audio" controls preload="metadata"></audio>
+          <p id="linkStatus"></p>
+          <div class="bar"><button id="relink">Relink audio</button><button id="download">Save take</button></div>
+          <div id="decision">
+            <label>Feedback at playhead<textarea id="note" rows="2" maxlength="1000"></textarea></label>
+            <div class="bar"><button id="accept" class="primary">Accept</button><button id="adjust">Adjust</button><button id="reject">Reject</button></div>
+          </div>
+          <h3>Decision history</h3>
+          <ol id="history"></ol>
+        </div>
+      </div>
+    </section>
+  </div>
+  <section id="budget">
+    <div class="bar"><h2>Before generation</h2><button id="account">Read subscription snapshot</button></div>
+    <p id="balance">Live credit balance unknown. No account connected.</p>
+    <p>Planning rates only. Enter your own assumptions. Rates and account snapshots stay in memory.</p>
+    <div class="rates">
+      <label>Credits per 1,000 UTF-16 units<input id="speech" type="number" min="1" max="1000000" placeholder="Unknown"></label>
+      <label>Credits per second of SFX<input id="effect" type="number" min="1" max="1000000" placeholder="Unknown"></label>
+      <label>Planning cap in credits<input id="cap" type="number" min="0" max="1000000" placeholder="Unset"></label>
+    </div>
+    <p id="total" role="status"></p>
+    <p>One attempt per queued, adjusted or rejected cue. Estimated credits can vary by model, voice and plan. This cap is advisory. This page never connects to ElevenLabs.</p>
+    <details>
+      <summary>Optional ElevenLabs companion</summary>
+      <p>Open Voice Studio from Settings → Plugins and read the local guide. For command line use, open a terminal in the extracted voice-studio folder and Python 3.11+. For an offline preview run <code>python -I -B elevenlabs.py review cue.json</code> with your exported file path.</p>
+      <p>For an intentional provider lookup use <code>python -I -B elevenlabs.py voices --online</code> or replace voices with balance. Import saved results above. Never enter a key in this page, a file or a command.</p>
+    </details>
+  </section>
+</main>
+<dialog id="editor" aria-labelledby="editorTitle">
+  <h2 id="editorTitle">New cue</h2>
+  <form id="cueForm">
+    <label>Character or effect<select id="character"></select></label>
+    <label id="duration">Target seconds<input id="seconds" type="number" min="0.1" max="60" step="0.1" value="2" required></label>
+    <label>Dialogue or sound description<textarea id="text" rows="4" maxlength="4000" required></textarea></label>
+    <label>Direction<textarea id="instructions" rows="2" maxlength="1000"></textarea></label>
+    <p id="quote" role="status"></p>
+    <p id="error" role="alert"></p>
+    <div class="bar"><button class="primary" id="submit">Queue cue</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+</body></html>

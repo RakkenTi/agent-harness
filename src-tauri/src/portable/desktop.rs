@@ -1,3 +1,4 @@
+mod companions;
 mod progress;
 mod route;
 use super::*;
@@ -751,6 +752,15 @@ async fn ask(
     hub: Option<crate::hub::Link>,
     stop: Arc<AtomicBool>,
 ) -> Reply<bool> {
+    if let Some(topic) = companions::questions::topic(&text) {
+        if hub.is_some() {
+            return Err("Ask about plugins outside the current Hub assignment.".into());
+        }
+        let host = local.clone();
+        return tauri::async_runtime::spawn_blocking(move || {
+            companions::questions::answer(&host, &chat, &text, topic, &stop)
+        }).await.map_err(|_| "Local plugin check interrupted.".to_owned())?;
+    }
     let notice = if let Some(link) = &hub {
         link.require(&local.profile).map_err(failure)?;
         format!(
@@ -838,7 +848,11 @@ async fn portable_ask(
     text: String,
     provider: Option<Selection>,
     hub: Option<crate::hub::Link>,
+    plugins_only: Option<bool>,
 ) -> Reply<bool> {
+    if plugins_only == Some(true) && companions::questions::topic(&text).is_none() {
+        return Err("Try “What plugins are installed?” or “Is Blender enabled?” for a local check.".into());
+    }
     let stop = local.claim(&chat)?;
     let result = ask(local.inner(), chat, text, provider, hub, stop).await;
     local.release(&app);
@@ -1001,6 +1015,10 @@ pub fn run() {
             direct_api,
             local_model,
             hub,
+            companions::manage_companions,
+            companions::restore_companions,
+            companions::desktop_tools,
+            companions::open_workspace,
             portable_snapshot,
             portable_close,
             portable_board,

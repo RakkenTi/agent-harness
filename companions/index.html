@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Creative workspace · Agent Harness</title>
+<link rel="stylesheet" href="workspace.css">
+<script src="review-set.js" defer></script>
+<script src="workspace.js" defer></script>
+</head>
+<body data-tools="studio voice meshy wiki" data-editors="">
+<header>
+  <nav id="tools" aria-label="Creative tools"><button id="home" aria-pressed="true">Workspace</button></nav>
+  <span id="local">Offline · No uploads</span>
+</header>
+<main>
+  <section id="overview">
+    <h1>Creative workspace</h1>
+    <p>Switch tools without closing your drafts. Save work inside each tool before closing this window.</p>
+    <section id="review" hidden aria-labelledby="reviewTitle">
+      <div>
+        <h2 id="reviewTitle">Review in Studio</h2>
+        <p>Choose a view, then open local files. Compare versions and mark what should change. Export selected notes together from Feedback.</p>
+      </div>
+      <div id="views"></div>
+    </section>
+    <div id="cards"></div>
+    <details id="adapters" hidden>
+      <summary>Optional provider tools and offline cost checks</summary>
+      <p>Keep API keys out of this page and your chats. Open the corresponding desktop window from Settings → Plugins. For optional command line use, open a terminal in the workspace folder and replace the quoted file name with your exported file. These examples only inspect local data. Online requests require a separate action and may cost credits.</p>
+    </details>
+    <section id="editors" hidden>
+      <h2>Editor add-ons</h2>
+      <p>Choose Blender or Godot in Settings → Plugins, or install from the corresponding archive. Only enable add-ons in trusted projects. Review every proposed change inside the editor.</p>
+    </section>
+    <section class="shelf" aria-labelledby="heading">
+      <div class="actions">
+        <h2 id="heading">Private review set</h2>
+        <button id="add" class="primary">Add files</button>
+        <button id="save" disabled>Save set</button>
+      </div>
+      <p>Collect selected JSON reports, proposals, feedback or saved sessions. Add a saved set to reopen it. Download a document to use its own tool’s file picker.</p>
+      <input id="files" type="file" multiple hidden accept=".json">
+      <p role="status" id="status">No documents selected. Source media and project folders stay outside the set.</p>
+      <div id="records"></div>
+      <details><summary>What gets saved?</summary>
+        <p>Every listed document in full, including any private prompts, scripts, voice IDs, notes or unpublished drafts inside it. File names and directory paths are omitted from the index. Keep sets private. Remove documents you don’t want to save.</p>
+        <p>SHA-256 checks file identity. It cannot verify who authored a file. Review imported sessions and approvals inside the originating tool. A set grants no permission to spend or publish.</p>
+      </details>
+    </section>
+  </section>
+  <div id="panels" hidden></div>
+</main>
+</body>
+</html>

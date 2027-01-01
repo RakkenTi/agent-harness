@@ -462,6 +462,27 @@ pub fn handle(tx: &Tx, req: &Request, profile: &std::path::Path, consent: bool) 
                 link.require(profile)?;
                 ensure!(!crate::hub::supervisor::in_use(profile,&link.work),"This assignment already has a worker.");
             }
+            if let Some(answer) = crate::plugins::awareness::local_answer(
+                tx, &project, &policy, options, &text, &attachments,
+            )? {
+                let time = now();
+                for (role, body, at) in [("user", &text, time), ("assistant", &answer, time + 1)] {
+                    tx.put("messages", &json!({
+                        "id":id(), "project":req.project, "chat":req.chat, "branch":req.branch,
+                        "revision":req.expected+1, "role":role, "text":body, "at":at,
+                        "attachments":[], "local":true, "pluginStatus":true
+                    }))?;
+                }
+                // An autosave may already contain the next draft.
+                if let Some(draft) = tx.find("drafts", &req.chat)?
+                    && draft["text"] == text && draft["attachments"].as_array().is_some_and(Vec::is_empty)
+                {
+                    tx.remove("drafts", &req.chat)?;
+                }
+                receipt["route"] = json!("local");
+                receipt["revision"] = chat["revision"].clone();
+                return Ok(receipt);
+            }
             let steering = crate::plan::steer(tx, &chat, options, &text)?;
             ensure!(options.hub.is_none() || steering.is_none(), "Send a new Hub request.");
             let run = steering.clone().unwrap_or_else(id);

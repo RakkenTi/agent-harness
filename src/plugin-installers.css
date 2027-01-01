@@ -1,0 +1,31 @@
+.plugin-installers {
+  overflow-wrap: anywhere;
+  margin-block: 10px 16px;
+  container-type: inline-size;
+}
+.plugin-installers .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.plugin-installers ul {
+  padding: 0;
+  margin-block: 10px;
+  list-style: none;
+}
+.plugin-installers li {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-block: 7px;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.plugin-installers small { line-height: 1.45; }
+.plugin-installers details { margin-block: 8px; }
+.plugin-installers code { display: block; white-space: normal; }
+@container (width < 335px) {
+  .plugin-installers li { grid-template-columns: 1fr; gap: 5px; }
+}

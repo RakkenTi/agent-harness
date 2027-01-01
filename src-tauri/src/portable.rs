@@ -140,6 +140,10 @@ impl Desk {
                 id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
                 title TEXT NOT NULL, touched INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS by_folder ON chats(project,touched DESC);
+            CREATE TABLE IF NOT EXISTS companion_settings (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                disabled INTEGER NOT NULL CHECK(disabled IN (0,1)));
+            INSERT OR IGNORE INTO companion_settings VALUES(1,0);
             CREATE TABLE IF NOT EXISTS check_sessions (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,
                 chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,

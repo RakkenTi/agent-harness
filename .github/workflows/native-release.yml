@@ -106,7 +106,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
       - name: Prepare Rust stable
         shell: bash
         run: |
@@ -119,7 +119,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config curl wget file \
             libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
-            dpkg-dev desktop-file-utils libsecret-tools bubblewrap
+            dpkg-dev desktop-file-utils libsecret-tools bubblewrap python3-tk libglib2.0-bin xdg-utils xvfb xauth
       - name: Prepare the Windows installer toolchain
         if: runner.os == 'Windows'
         shell: pwsh
@@ -128,17 +128,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
           cargo fetch --locked --manifest-path scripts/receipt-verifier/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Missing installer test dependencies' }
+      - name: Prepare a self-contained creative tool host
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          python -I -B -m pip --isolated install --require-hashes --no-cache-dir --disable-pip-version-check --only-binary=:all: -r scripts/helper-requirements.txt
+      - name: Stage the six public plugins and verify the native helper
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a /usr/bin/python3 -I -B companions/test_build.py -v
+          else
+            python -I -B companions/test_build.py -v
+          fi
+          python -I -B scripts/package-companions.py .lab/release-kits
+          python -I -B -c "from pathlib import Path; print('HARNESS_DESKTOP_COMPANION_DIR=' + str(Path('.lab/release-kits').resolve()))" >> "$GITHUB_ENV"
       - name: Build and test the embedded interface
         shell: bash
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
+          VITE_OFFLINE_WORKSPACE=1 VITE_DESKTOP_TOOLS=1 npm run build
           npm test -- --maxWorkers=2 --testTimeout=30000
       - name: Check Windows host and isolated setup lifecycle
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- portable:: extensions:: identity:: publication::paired publication::tests::reconcile_a_crash codex::inventory::tests::fixture_worker_checks projects::first_edit::automatic_edit_can_start scheduler::dependency_tests::retry_requires_the_same_restoration
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- portable:: extensions:: identity:: publication::paired publication::tests::reconcile_a_crash codex::inventory::tests::fixture_worker_checks projects::first_edit::automatic_edit_can_start scheduler::dependency_tests::retry_requires_the_same_restoration desktop::workspace:: desktop::adapter_install:: plugins::awareness:: tool_runtime::
           if ($LASTEXITCODE -ne 0) { throw 'Host tests failed' }
           pwsh -NoProfile -File scripts/windows-test.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Setup lifecycle tests failed' }
@@ -165,6 +180,16 @@ jobs:
           cd "dist/$TARGET"
           test "$(wc -c < "$PACKAGE")" -le 67104768
           test "$(wc -c < "$PACKAGE.sha256")" -le 4096
+      - name: Install, test and remove the Ubuntu package on this ephemeral runner
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends "./dist/linux/$PACKAGE"
+          test "$(dpkg-query -W -f='${Version}' agent-harness-desktop)" = "$VERSION"
+          cmp /usr/bin/agent-harness-desktop src-tauri/target/release/agent-workspace
+          /usr/bin/python3 -I -B -S -c 'import tkinter, sqlite3, ssl, tomllib'
+          xvfb-run -a /usr/bin/python3 -I -B scripts/test-linux-install.py /usr/bin/agent-harness-desktop
+          sudo apt-get remove -y agent-harness-desktop
+          test ! -e /usr/bin/agent-harness-desktop
       - name: Save only the package and its checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -192,7 +217,8 @@ jobs:
         run: |
           dnf -y --setopt=install_weak_deps=False install git-core tar gzip xz python3 gcc gcc-c++ make \
             pkgconf-pkg-config cargo rust openssl-devel gtk3-devel webkit2gtk4.1-devel \
-            libayatana-appindicator-gtk3-devel librsvg2-devel rpm-build cpio desktop-file-utils libsecret
+            libayatana-appindicator-gtk3-devel librsvg2-devel rpm-build cpio desktop-file-utils libsecret \
+            python3-tkinter glib2 xdg-utils
           test "$(rpm --eval '%{fedora}')" = '45'
           test "$(uname -m)" = 'x86_64'
           rustc -Vv
@@ -206,8 +232,10 @@ jobs:
       - name: Build and test the Fedora application
         shell: bash
         run: |
+          python3 -I -B scripts/package-companions.py .lab/release-kits
+          export HARNESS_DESKTOP_COMPANION_DIR="$PWD/.lab/release-kits"
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
+          VITE_OFFLINE_WORKSPACE=1 VITE_DESKTOP_TOOLS=1 npm run build
           cargo test --locked --lib --manifest-path src-tauri/Cargo.toml
           export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"$'\x1f'"--remap-path-prefix=$GITHUB_WORKSPACE=/src"
           cargo build --locked --release --features custom-protocol --manifest-path src-tauri/Cargo.toml

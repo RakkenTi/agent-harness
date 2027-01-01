@@ -351,7 +351,7 @@ pub(crate) fn revoke_project(db: &Connection, project: &str) -> Result<()> {
     }
     Ok(())
 }
-fn list(db: &Connection, project: &str) -> Result<Value> {
+pub(crate) fn list(db: &Connection, project: &str) -> Result<Value> {
     let mut items = Vec::new();
     if exists(db)? {
         let mut q = db.prepare(

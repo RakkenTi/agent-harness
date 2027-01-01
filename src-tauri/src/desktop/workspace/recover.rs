@@ -152,10 +152,16 @@ impl Kit<'_> {
             .tempdir_in(base)?;
         let root = self.folder(stage.path())?;
         fs::create_dir(&root)?;
-        let mut bytes = 8 * 1024 * 1024 + 65536;
+        let tools = self.prefix == "Tools";
+        let mut bytes = (if tools { TOOLS_LIMIT } else { 8 * MIB }) + 65536;
         for (name, data) in self.files {
             crate::projects::validate_relative(name)?;
-            ensure!(data.len() <= bytes && data.len() <= 1024 * 1024);
+            let limit = if tools && *name == HOST {
+                HOST_LIMIT
+            } else {
+                MIB
+            };
+            ensure!(data.len() <= bytes && data.len() <= limit);
             bytes -= data.len();
             let mut dir = root.clone();
             let mut locks = lock_directory(&root)?;
@@ -228,17 +234,21 @@ pub(crate) async fn restore_companions(
     }).await.map_err(|_|"Restore interrupted. Check the tool folders before retrying.".to_string())?
 }
 
-fn runtime() -> Result<()> {
-    let home = crate::process::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Profile)?;
-    let host = option_env!("HARNESS_DESKTOP_TOOL_HOST").context("No desktop runtime")?;
-    ensure!(host.ends_with("/pythonw.exe"));
-    checked(
-        &home,
-        host,
-        option_env!("HARNESS_DESKTOP_TOOL_HOST_SHA256").context("No runtime identity")?,
-        1024 * 1024,
-    )?;
-    Ok(())
+// Called only for a local capability lookup. Recheck the actual binaries,
+// folders and helper without opening an editor, loading a key or using the network.
+pub(crate) fn creative_status() -> Option<serde_json::Value> {
+    if TOOLS.is_empty() || WORKSPACE.is_empty() {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    let base = location(exe.parent()?).ok()?;
+    let _pins = lock_directory(&base).ok()?;
+    let kits = bundled();
+    Some(serde_json::json!({
+        "workspace": kits[0].status(&base).ok()?,
+        "tools": kits[1].status(&base).ok()?,
+        "runtime": tool_runtime::available(&base)
+    }))
 }
 
 fn change(
@@ -317,7 +327,7 @@ pub(crate) async fn manage_companions(
         ensure_current(&window)?;
         let mut status = change(base,&bundled(),action,|set| disabled(&h,set).map_err(anyhow::Error::msg))
             .map_err(|_| "Check bundled tools again. Close open tools and inspect both folders before retrying. Reinstate any inactive folders first.".to_owned())?;
-        status["runtime"] = serde_json::json!(runtime().is_ok());
+        status["runtime"] = serde_json::json!(tool_runtime::available(base));
         Ok(status)
     }).await.map_err(|_|"Tool management interrupted. Check the folders before retrying.".to_owned())?
 }
@@ -325,6 +335,42 @@ pub(crate) async fn manage_companions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn release_tools_install_and_resolve_all_six_routes() -> Result<()> {
+        if WORKSPACE.is_empty() && TOOLS.is_empty() {
+            ensure!(option_env!("HARNESS_DESKTOP_COMPANION_DIR").is_none());
+            return Ok(());
+        }
+        let temp = tempfile::tempdir()?;
+        let base = temp.path();
+        let kits = bundled();
+        ensure!(!tool_runtime::available(base));
+        ensure!(recover(base, &kits, false)?);
+        ensure!(!recover(base, &kits, false)?);
+        ensure!(tool_runtime::available(base));
+        for target in [WorkspaceTarget::Studio, WorkspaceTarget::Wiki] {
+            let (path, _handles) = bundle(base, kits[0].pin, "Workspace", target.entry())?;
+            ensure!(path.is_file());
+        }
+        for target in [
+            ToolTarget::Blender,
+            ToolTarget::Godot,
+            ToolTarget::Voice,
+            ToolTarget::Mesh,
+        ] {
+            let _handles = verified_tools(base, kits[1].pin, kits[0].pin, Some(target))?;
+            let cmd = tool_runtime::command(base, target.route())?;
+            ensure!(cmd.get_program() == kits[1].folder(base)?.join(HOST).as_os_str());
+        }
+        let host = kits[1].folder(base)?.join(HOST);
+        fs::write(&host, "unexpected helper")?;
+        ensure!(kits[1].status(base)? == Status::Changed);
+        ensure!(recover(base, &kits, false).is_err());
+        ensure!(verified_tools(base, kits[1].pin, kits[0].pin, None).is_err());
+        ensure!(fs::read_to_string(host)? == "unexpected helper");
+        Ok(())
+    }
+
     #[test]
     fn launches_recheck_disable_after_prompt_and_across_restart() -> Result<()> {
         let temp = tempfile::tempdir()?;

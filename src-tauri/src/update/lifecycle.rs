@@ -252,9 +252,6 @@ impl Harness {
             refreshed = candidate;
             &refreshed
         } else {
-            if !self.write(reconcile_rollback)? {
-                return Ok(false);
-            }
             row
         };
         let key = match gate.offer(epoch) {
@@ -330,6 +327,10 @@ impl Harness {
             if row["rollback"].is_null() {
                 self.set_wait("Checking the signed download…")?;
                 self.prepare_download(&Feed::configured()?, &row)?;
+            } else if !self.write(reconcile_rollback)? {
+                // Hash before staging. Holding the database during the idle
+                // handoff can queue a background reader on every attempt.
+                return Ok(false);
             }
             if gate.epoch()? != epoch {
                 self.pause_for_input("New activity deferred the restart.")?;

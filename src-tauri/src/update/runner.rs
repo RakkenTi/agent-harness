@@ -181,6 +181,10 @@ pub(super) fn arm(h: &Harness, row: &Value, tray: bool) -> Result<()> {
     }
     let rollback = row["rollback"].as_str().map(str::to_owned);
     let (ticket, to, target_hash, to_series) = if let Some(key) = &rollback {
+        // Recheck the setup baseline with maintenance locked and the UI
+        // frozen. No database transaction is held during file verification.
+        ensure!(row["previous"]["ticket"] == *key);
+        files::check_rollback(profile, &row["previous"], &launcher, feed::installed())?;
         let parent = files::get(profile, key)?;
         let ticket = id();
         fs::create_dir(files::root(profile)?.join(&ticket))?;

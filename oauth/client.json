@@ -1,0 +1,17 @@
+{
+  "client_id": "https://rakkenti.github.io/agent-harness/oauth/client.json",
+  "client_name": "Agent Harness Desktop",
+  "client_uri": "https://rakkenti.github.io/agent-harness/",
+  "redirect_uris": [
+    "http://127.0.0.1:49473/oauth/callback/suno",
+    "http://127.0.0.1:49473/oauth/callback/elevenlabs",
+    "http://127.0.0.1:49473/oauth/callback/meshy"
+  ],
+  "token_endpoint_auth_method": "none",
+  "grant_types": [
+    "authorization_code"
+  ],
+  "response_types": [
+    "code"
+  ]
+}

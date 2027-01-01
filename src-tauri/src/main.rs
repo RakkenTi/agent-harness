@@ -24,6 +24,7 @@ fn main() {
                 matches!(
                     arg.as_str(),
                     "--check-install"
+                        | "--install-creative-tools"
                         | "--trial"
                         | "--maintenance-worker"
                         | "--maintenance-recover"

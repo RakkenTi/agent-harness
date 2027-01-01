@@ -79,6 +79,84 @@ pub(super) fn safe_launcher(path: &Path) -> Result<()> {
     );
     Ok(())
 }
+
+// Setup can adopt an already running version as its new baseline. Its
+// uninstaller recognizes that exact image and newer signed releases only.
+// An original-installer repair instead preserves BaseVersion and BaseHash.
+// This receipt can only veto rollback. The worker still verifies the ticket
+// and the saved image independently before any replacement.
+pub(super) fn check_rollback(
+    profile: &Path,
+    previous: &Value,
+    launcher: &Path,
+    installed: &str,
+) -> Result<()> {
+    use std::io::Read;
+
+    let ticket = get(profile, s(previous, "ticket"))?;
+    ensure!(
+        ticket.phase == Phase::Healthy
+            && ticket.rollback.is_none()
+            && ticket.launcher == launcher
+            && ticket.to == installed
+            && previous["version"] == ticket.from,
+        "The rollback belongs to a different installation."
+    );
+    safe_launcher(launcher)?;
+    ensure!(
+        digest(launcher)? == ticket.target,
+        "The installed image changed."
+    );
+    let setup = feed::local::location(
+        &launcher
+            .parent()
+            .context("Missing launcher folder.")?
+            .join(".setup"),
+    )?;
+    // Isolated rehearsal launchers have no NSIS installation.
+    if cfg!(feature = "rehearsal") && !setup.try_exists()? {
+        return Ok(());
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Receipt {
+        owner: String,
+        current: Build,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Build {
+        version: String,
+        hash: String,
+        base_version: Option<String>,
+        base_hash: Option<String>,
+    }
+    let mut bytes = Vec::new();
+    feed::local::open(&setup, "receipt.json")?
+        .take(65537)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 65536);
+    let receipt: Receipt = serde_json::from_slice(&bytes)?;
+    ensure!(receipt.owner == crate::identity::PRODUCT);
+    let build = receipt.current;
+    let (version, hash) = match (build.base_version, build.base_hash) {
+        (Some(version), Some(hash)) => (version, hash),
+        (None, None) => (build.version, build.hash),
+        _ => bail!("Incomplete setup baseline."),
+    };
+    let baseline = semver::Version::parse(&version)?;
+    let target = semver::Version::parse(&ticket.from)?;
+    ensure!(
+        baseline.pre.is_empty()
+            && baseline.build.is_empty()
+            && broker::is_digest(&hash)
+            && (target > baseline
+                || (target == baseline && hash.eq_ignore_ascii_case(&ticket.original))),
+        "Use the current installer to return to an earlier setup."
+    );
+    Ok(())
+}
+
 pub(super) fn root(profile: &Path) -> Result<PathBuf> {
     let path = projects::within(profile, "Updates", false)?;
     fs::create_dir_all(&path)?;

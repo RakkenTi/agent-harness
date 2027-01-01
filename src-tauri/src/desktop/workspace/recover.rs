@@ -8,6 +8,11 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
+mod installed;
+mod offline;
+pub(crate) use installed::carry_forward;
+pub(crate) use offline::install_offline;
+
 // Serialize the last permission check and launch with kit changes. Never wait
 // on the user, a child application or a browser session with this guard held.
 static CHANGE: Mutex<()> = Mutex::new(());
@@ -18,16 +23,23 @@ fn guard() -> Reply<MutexGuard<'static, ()>> {
         .map_err(|_| "Restart before changing bundled tools.".to_owned())
 }
 
+fn held(global: &serde_json::Value) -> bool {
+    global
+        .get("bundledToolsDisabled")
+        .is_some_and(|v| v != false)
+}
+
 fn disabled(h: &Harness, set: Option<bool>) -> Reply<bool> {
     h.write(|tx| {
         let mut global = tx.get("settings", "global")?;
         if let Some(value) = set {
             global["bundledToolsDisabled"] = serde_json::json!(value);
             tx.put("settings", &global)?;
+            // Revoke the old opt-in in the same transaction, before any
+            // removal or reinstatement. Enabling rechecks both current kits.
+            installed::forget(tx)?;
         }
-        Ok(global
-            .get("bundledToolsDisabled")
-            .is_some_and(|v| v != false))
+        Ok(held(&global))
     })
     .map_err(|_| "Cannot verify bundled tool preferences.".to_owned())
 }
@@ -80,6 +92,7 @@ pub(crate) enum Action {
     Reinstate,
 }
 
+#[derive(Clone, Copy)]
 struct Kit<'a> {
     prefix: &'a str,
     entry: &'a str,
@@ -230,7 +243,12 @@ pub(crate) async fn restore_companions(
         let _lock=guard()?;
         let kits=bundled();
         ensure_current(&window)?;
-        recover(base,&kits,inspect).map_err(|_|"Unable to restore both packages. Check folder permissions and free space. Existing folders are preserved. Move a damaged companion folder aside before retrying.".to_string())
+        let restored = recover(base,&kits,inspect).map_err(|_|"Unable to restore both packages. Check folder permissions and free space. Existing folders are preserved. Move a damaged companion folder aside before retrying.".to_string())?;
+        if restored && !inspect {
+            installed::remember(&h, base, &kits, crate::feed::installed())
+                .map_err(|_| "Tools installed, but the update preference could not be saved.".to_string())?;
+        }
+        Ok::<_, String>(restored)
     }).await.map_err(|_|"Restore interrupted. Check the tool folders before retrying.".to_string())?
 }
 
@@ -325,8 +343,13 @@ pub(crate) async fn manage_companions(
         }
         let _lock = guard()?;
         ensure_current(&window)?;
-        let mut status = change(base,&bundled(),action,|set| disabled(&h,set).map_err(anyhow::Error::msg))
+        let kits = bundled();
+        let mut status = change(base,&kits,action,|set| disabled(&h,set).map_err(anyhow::Error::msg))
             .map_err(|_| "Check bundled tools again. Close open tools and inspect both folders before retrying. Reinstate any inactive folders first.".to_owned())?;
+        if action == Action::Enable && status["workspace"] == "ready" && status["tools"] == "ready" {
+            installed::remember(&h,base,&kits,crate::feed::installed())
+                .map_err(|_| "Tools enabled, but the update preference could not be saved.".to_string())?;
+        }
         status["runtime"] = serde_json::json!(tool_runtime::available(base));
         Ok(status)
     }).await.map_err(|_|"Tool management interrupted. Check the folders before retrying.".to_owned())?

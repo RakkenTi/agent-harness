@@ -16,6 +16,13 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, path::PathBuf, sync::atomic::Ordering};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
+const TOOLS_UNAVAILABLE: &str =
+    "This channel updates the app only. Install missing command-line tools separately and check again.";
+
+fn app_only() -> bool {
+    option_env!("HARNESS_DESKTOP_APP_UPDATES_ONLY") == Some("1")
+}
+
 #[derive(Clone)]
 struct Grant {
     project: String,
@@ -255,6 +262,7 @@ impl Harness {
                 self.installed_tool(&feed, project, name, row)
                     .with_context(|| format!("Repair the project copy of {name} in Settings."))?
             } else {
+                ensure!(!app_only(), "Missing {name}. {TOOLS_UNAVAILABLE}");
                 let p = self.project(project)?;
                 let grant = Grant {
                     project: project.into(),
@@ -318,7 +326,11 @@ impl Harness {
         let mut status = crate::codex::describe(&inventory);
         self.wake_available(project, &status)?;
         status["inventory"] = inventory;
-        status["sourceError"] = json!(feed.err().map(|e| e.to_string()));
+        status["sourceError"] = if app_only() {
+            json!(TOOLS_UNAVAILABLE)
+        } else {
+            json!(feed.err().map(|e| e.to_string()))
+        };
         Ok(status)
     }
     pub(crate) fn manual_tool(
@@ -335,6 +347,7 @@ impl Harness {
                 json!({"result":format!("Reusing {name}. The existing installation was left unchanged.")}),
             );
         }
+        ensure!(!app_only(), "{TOOLS_UNAVAILABLE}");
         let p = self.project(project)?;
         let grant = Grant {
             project: project.into(),
@@ -363,6 +376,9 @@ impl Harness {
     }
 
     pub(crate) fn tool_updates(&self, at: i64) -> Result<()> {
+        if app_only() {
+            return Ok(());
+        }
         let due = self.write(|tx| {
             let mut list = Vec::new();
             for row in tx

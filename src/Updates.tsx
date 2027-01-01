@@ -443,6 +443,15 @@ export function Updates({ ctx, onNotesOpened }: { ctx: Context; onNotesOpened?: 
             <option value="manual">Manual</option>
           </select>
         </label>
+        {!row?.sourceError && (
+          <small>
+            {settings.updates === 'auto'
+              ? 'The app checks for signed releases and restarts when idle, after saving drafts.'
+              : settings.updates === 'notify'
+              ? 'The app checks for signed releases. You choose when to install.'
+              : 'Choose Check now to look for a signed release. You choose when to install.'}
+          </small>
+        )}
         <div className="row">
           <span>Installed {ctx.state.version}</span>
           <button disabled={!!row?.sourceError || !!row?.rollback} onClick={() => void request('check')}>

@@ -155,14 +155,23 @@ jobs:
         run: |
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- portable:: extensions:: identity:: publication::paired publication::tests::reconcile_a_crash codex::inventory::tests::fixture_worker_checks projects::first_edit::automatic_edit_can_start scheduler::dependency_tests::retry_requires_the_same_restoration desktop::workspace:: desktop::adapter_install:: plugins::awareness:: tool_runtime::
           if ($LASTEXITCODE -ne 0) { throw 'Host tests failed' }
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- feed:: update:: webview::
+          if ($LASTEXITCODE -ne 0) { throw 'Update and recovery tests failed' }
           pwsh -NoProfile -File scripts/windows-test.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Setup lifecycle tests failed' }
       - name: Compile and package the Windows application
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          HARNESS_DESKTOP_RELEASE_FEED: 'https://raw.githubusercontent.com/RakkenTi/agent-harness/windows-updates/'
+          HARNESS_DESKTOP_RELEASE_PUBLIC_KEY: 'aF+qsBGDIq/F3nfKokCTq1YR+ALamn3c2385+CvOZVw='
+          HARNESS_DESKTOP_APP_UPDATES_ONLY: '1'
         run: |
           ./scripts/windows-build.ps1
           ./scripts/windows-package.ps1 -Image 'src-tauri/target/release/agent-workspace.exe' -Version $env:VERSION -OutDir 'dist/windows'
+          $image = Get-Item -LiteralPath 'src-tauri/target/release/agent-workspace.exe'
+          if ($image.Length -ge 50MB) { throw 'Review update image size before distributing this build.' }
+          Write-Host "Verified Windows update image $($image.Length) $((Get-FileHash -LiteralPath $image.FullName).Hash.ToLowerInvariant())"
       - name: Test and compile the Unix application
         if: runner.os != 'Windows'
         shell: bash

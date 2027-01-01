@@ -2,17 +2,17 @@
 
 Choose a file from the [official releases](https://github.com/RakkenTi/agent-harness/releases) for your platform. Download its matching `.sha256` file. A checksum detects a mismatch with the published bytes. It cannot authenticate the publisher. If the value differs, discard that copy and check the release. Use a source build if your device requires a different trust model.
 
-## Upgrade from 1.0.0
+## Upgrade from 1.0.0 or 1.0.1
 
-Save your work, fully quit the running app and back up the closed profile and your projects. Use the same desktop edition and architecture. Version 1.0.1 reuses the 1.0.0 profile. Run the verified installer on Windows, install the newer package on Linux or replace the closed application bundle on macOS. Reopen the app and check your project and permissions.
+Save your work, fully quit the running app and back up the closed profile and your projects. Use the same desktop edition and architecture. Version 1.0.2 reuses the existing profile. Run the verified installer once on Windows, install the newer package on Linux or replace the closed application bundle on macOS. Reopen the app and check your project and permissions. Future Linux and macOS releases use the same manual steps.
 
 ## Windows x64
 
 Run the following in PowerShell from the download directory. The two hashes should match.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.1-x64-setup.exe
-Get-Content -LiteralPath .\Agent-Harness-1.0.1-x64-setup.exe.sha256
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.2-x64-setup.exe
+Get-Content -LiteralPath .\Agent-Harness-1.0.2-x64-setup.exe.sha256
 ```
 
 Use an ordinary Windows account with the [Microsoft WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) installed. Run the checked setup file. Choose the desktop shortcut and sign-in behavior you want. The application installs at `%LOCALAPPDATA%\Programs\Agent Harness Desktop\Agent Harness Desktop.exe`.
@@ -23,18 +23,36 @@ Use **Quit** in Settings or the tray before backing up, repairing, upgrading or 
 
 For repair, quit, verify the same installer and run it again. For removal use **Installed apps**. Setup preserves the local profile. A new release should be evaluated against a separate copy of your project first.
 
+### Update from the Windows app
+
+Open **Settings → App updates**. The official Windows x64 build includes a verification key starting with 1.0.2. Choose **Check now** to verify the selected channel immediately. Check **Installed** and **Last verified** here. Windows Installed apps can show the original setup version after an in-app update.
+
+* **Automatically when idle** is the default. The running app checks roughly every six hours. Before restarting it waits for quiet work, saved drafts and a responsive main window. Close detached panels if it asks you to.
+* **Notify only** checks for signed releases and leaves the install decision to you.
+* **Manual** waits for you to check. Choose an available release to review the notes and install.
+
+Stay on **Stable** for ordinary releases. The app contacts the public GitHub content host for a signed catalog and any requested release image. It verifies the product, release series, channel, platform, signature, freshness, sequence and image digest. A failed check leaves the current app in place. If a catalog has expired, wait for a fresh signed catalog or use a checked installer. These signatures apply to in-app updates. Windows setup has no Authenticode publisher signature.
+
+Keep the setup file and your backup. After a successful in-app update, use App updates for rollback while a verified previous image is available. A manual setup change can retire that rollback. A rollback keeps the compatible profile, so back up project files separately.
+
+### Keep creative tools installed
+
+Use **Settings → Plugins → Install creative tools**. On a later Windows update the app can install new versions of the bundled tools only after a verified installation choice. Disabled, removed or modified copies stay untouched. If upgrading from an older build, check the tools once in Plugins. Project access, editor setup and connections remain separate.
+
+For offline maintenance, quit the app and run the installed executable with the single argument `--install-creative-tools`. This requires an existing profile and an ordinary Windows account. It installs the embedded tools and records that choice for later releases. It refuses to override a disabled or removed installation. Exit code 0 indicates success. An error leaves project permissions unchanged.
+
 ## Fedora 45 x86_64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.1-fc45.x86_64.rpm.sha256
-sudo dnf install ./Agent-Harness-1.0.1-fc45.x86_64.rpm
+sha256sum --check Agent-Harness-1.0.2-fc45.x86_64.rpm.sha256
+sudo dnf install ./Agent-Harness-1.0.2-fc45.x86_64.rpm
 ```
 
 ## Ubuntu 24.04 amd64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.1-amd64.deb.sha256
-sudo apt install ./Agent-Harness-1.0.1-amd64.deb
+sha256sum --check Agent-Harness-1.0.2-amd64.deb.sha256
+sudo apt install ./Agent-Harness-1.0.2-amd64.deb
 ```
 
 Only proceed with installation after a successful checksum check and if local policy accepts an unsigned package. Both Linux packages provide `agent-harness-desktop`. Launch it from the desktop menu as your normal account. The app requires a graphical session. Optional integrations can require a running keyring, session bus, or working user namespaces. No package repository or signing root is installed.
@@ -42,7 +60,7 @@ Only proceed with installation after a successful checksum check and if local po
 ## macOS on Apple silicon
 
 ```sh
-shasum -a 256 -c Agent-Harness-1.0.1-arm64.app.zip.sha256
+shasum -a 256 -c Agent-Harness-1.0.2-arm64.app.zip.sha256
 ```
 
 After verification, expand the archive and move **Agent Harness Desktop.app** to Applications if your device allows it. The bundle has no Developer ID signature or notarization. macOS may refuse to launch it. Keep Gatekeeper enabled and follow [Apple's guidance](https://support.apple.com/en-us/102445). A local build is another option.

@@ -3,7 +3,7 @@ mod dictation;
 mod machine;
 mod tray_state;
 mod workspace;
-pub(crate) use workspace::recover::creative_status;
+pub(crate) use workspace::recover::{creative_status, install_offline};
 mod adapter_install;
 use crate::{Harness, Request, store::*};
 use serde_json::{Value, json};
@@ -1176,6 +1176,7 @@ async fn workspace_ready(
             }
             return Err(explain(e));
         }
+        workspace::recover::carry_forward(&h);
         services(&app, h);
         Ok(())
     })
@@ -1210,9 +1211,13 @@ async fn update_app(
         .map_err(|e| e.to_string())?
 }
 fn services(app: &AppHandle, h: Harness) {
-    let updates = h.clone();
-    let launcher = app.clone();
-    thread::spawn(move || updates.update_loop(launcher));
+    // A disposable installation check may inspect the catalog on request.
+    // It must never poll, stage, or restart into the regular profile.
+    if crate::update::check_id().is_none() {
+        let updates = h.clone();
+        let launcher = app.clone();
+        thread::spawn(move || updates.update_loop(launcher));
+    }
     let monitor = h.clone();
     let alerts = app.clone();
     thread::spawn(move || {

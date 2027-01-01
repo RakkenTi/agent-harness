@@ -486,6 +486,10 @@ impl Harness {
     }
     pub(crate) fn update_command(&self, c: &Command) -> Result<Value> {
         valid_id(&c.id)?;
+        ensure!(
+            check_id().is_none() || c.op == "check",
+            "Installation checks can verify the catalog but cannot run maintenance."
+        );
         let _action = self
             .0
             .maintenance

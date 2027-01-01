@@ -121,6 +121,44 @@ fn last_result(tx: &Tx, receipt: Option<&Journal>) -> Result<()> {
     tx.put("updates", &row)
 }
 
+// A separate setup can change the launcher or its installation baseline
+// without changing the profile's lastTicket. Also handle a queued request
+// that survived quitting for setup. Leave ordinary update approvals alone.
+fn reconcile_rollback(tx: &Tx) -> Result<bool> {
+    let launcher = std::env::current_exe()
+        .and_then(|exe| exe.canonicalize())
+        .ok();
+    reconcile_for(tx, launcher.as_deref(), feed::installed())
+}
+
+fn reconcile_for(tx: &Tx, launcher: Option<&Path>, installed: &str) -> Result<bool> {
+    let mut row = status(tx)?;
+    let queued = !row["rollback"].is_null();
+    if row["previous"].is_null() && !queued {
+        return Ok(false);
+    }
+    let valid = launcher
+        .is_some_and(|exe| files::check_rollback(tx.1, &row["previous"], exe, installed).is_ok());
+    if valid && (!queued || row["rollback"] == row["previous"]["ticket"]) {
+        return Ok(true);
+    }
+    if !valid {
+        row["previous"] = Value::Null;
+    }
+    if queued {
+        row["rollback"] = Value::Null;
+        row["staged"] = Value::Null;
+        row["waiting"] = Value::Null;
+        pending(tx, false)?;
+    }
+    summarize(
+        &mut row,
+        "The saved rollback could not be verified for this installation. Backup files were preserved.",
+    );
+    tx.put("updates", &row)?;
+    Ok(false)
+}
+
 impl Harness {
     // Called once from the main renderer after it has read and rendered an
     // actual snapshot. Services start only after a durable health receipt.
@@ -160,7 +198,11 @@ impl Harness {
             acknowledge(self, &j)?;
         }
         let receipt = files::active(self.profile())?;
-        self.write(|tx| last_result(tx, receipt.as_ref()))?;
+        self.write(|tx| {
+            last_result(tx, receipt.as_ref())?;
+            reconcile_rollback(tx)?;
+            Ok(())
+        })?;
         self.0.maintenance.ready.store(true, Ordering::Release);
         Ok(())
     }
@@ -210,6 +252,9 @@ impl Harness {
             refreshed = candidate;
             &refreshed
         } else {
+            if !self.write(reconcile_rollback)? {
+                return Ok(false);
+            }
             row
         };
         let key = match gate.offer(epoch) {
@@ -354,6 +399,109 @@ impl Harness {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_setup_reconciles_even_an_already_reported_signed_update() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().canonicalize()?;
+        let h = Harness::open(&root.join("workspace-v1"))?;
+        let setup = root.join(".setup");
+        fs::create_dir(&setup)?;
+        let receipt = setup.join("receipt.json");
+        let launcher = root.join("Agent Harness Desktop.exe");
+        fs::write(&launcher, b"signed update")?;
+        let mut j = Journal {
+            channel: Channel::Stable,
+            from_series: 1,
+            to_series: 1,
+            id: id(),
+            profile: h.profile().to_owned(),
+            launcher: launcher.clone(),
+            phase: Phase::Prepared,
+            tray: false,
+            protocol: 1,
+            schema: 1,
+            helper: false,
+            sequence: 0,
+            backup: hash("snapshot"),
+            from: "1.0.2".into(),
+            to: "1.0.3".into(),
+            original: hash("original"),
+            target: digest(&launcher)?,
+            rollback: None,
+            result: "Installed 1.0.3.".into(),
+            at: now(),
+        };
+        let folder = files::root(h.profile())?.join(&j.id);
+        fs::create_dir(&folder)?;
+        fs::write(folder.join("original.image"), b"original")?;
+        files::write_journal(h.profile(), &j)?;
+        j.step(Phase::Replacing)?;
+        j.step(Phase::Testing)?;
+        j.step(Phase::Healthy)?;
+        let reconcile = || {
+            h.write(|tx| {
+                last_result(tx, Some(&j))?;
+                reconcile_for(tx, Some(&launcher), &j.to)
+            })
+        };
+        let mut record = json!({"Owner":crate::identity::PRODUCT, "Current":{
+            "Version":j.from, "Hash":j.original.to_ascii_uppercase(),
+            "BaseVersion":null, "BaseHash":null, "Uninstall":"retained"
+        }});
+        fs::write(&receipt, serde_json::to_vec(&record)?)?;
+        assert!(reconcile()?);
+        let previous = h.write(status)?["previous"].clone();
+        assert_eq!(previous, json!({"ticket":j.id,"version":j.from}));
+
+        // Repair using the original setup keeps the previous build available.
+        record["Current"] = json!({"Version":j.to,"Hash":j.target.to_ascii_uppercase(),
+            "BaseVersion":j.from,"BaseHash":j.original.to_ascii_uppercase(),"Proof":j.id});
+        fs::write(&receipt, serde_json::to_vec(&record)?)?;
+        assert!(reconcile()?);
+        // A later signed update may also roll back to a build above the setup baseline.
+        record["Current"]["BaseVersion"] = json!("1.0.1");
+        record["Current"]["BaseHash"] = json!(hash("earlier setup"));
+        fs::write(&receipt, serde_json::to_vec(&record)?)?;
+        assert!(reconcile()?);
+        let check = || files::check_rollback(h.profile(), &previous, &launcher, &j.to);
+        assert!(files::check_rollback(h.profile(), &previous, &launcher, "1.0.4").is_err());
+        fs::write(&launcher, b"manual replacement")?;
+        assert!(check().is_err());
+        fs::write(&launcher, b"signed update")?;
+        record["Current"]["BaseVersion"] = json!(j.from);
+        fs::write(&receipt, serde_json::to_vec(&record)?)?;
+        assert!(check().is_err(), "Same setup version with different bytes");
+        record["Current"]["BaseHash"] = Value::Null;
+        fs::write(&receipt, serde_json::to_vec(&record)?)?;
+        assert!(check().is_err());
+        fs::write(&receipt, vec![b' '; 65537])?;
+        assert!(check().is_err());
+
+        // Installing the matching newer setup leaves the image and ticket
+        // unchanged but makes an older image unrecognizable to that setup.
+        record["Current"] = json!({"Version":j.to,"Hash":j.target.to_ascii_uppercase()});
+        let bytes = serde_json::to_vec(&record)?;
+        fs::write(&receipt, &bytes)?;
+        h.write(|tx| {
+            let mut row = status(tx)?;
+            row["rollback"] = json!(j.id);
+            row["staged"] = json!(now());
+            tx.put("updates", &row)?;
+            pending(tx, true)
+        })?;
+        assert!(!reconcile()?);
+        let after = h.write(status)?;
+        assert!(after["previous"].is_null() && after["rollback"].is_null());
+        assert!(after["staged"].is_null() && after["lastTicket"] == j.id);
+        assert!(!h.write(|tx| Ok(yes(&tx.get("settings", "global")?, "maintenancePending")))?);
+        assert!(!reconcile()?);
+        assert_eq!(h.write(status)?, after);
+        assert_eq!(fs::read(receipt)?, bytes);
+        assert_eq!(digest(&folder.join("original.image"))?, j.original);
+        Ok(())
+    }
+
     #[test]
     fn recovery_does_not_duplicate_receipts_or_reoffer_rejected_installations() -> Result<()> {
         let temp = tempfile::tempdir()?;

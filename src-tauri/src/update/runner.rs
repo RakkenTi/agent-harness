@@ -458,6 +458,14 @@ fn install(j: &mut Journal) -> Result<()> {
 // Returns true when this invocation's only job is to finish maintenance.
 // The caller cannot supply arbitrary install paths, commands or feed URLs.
 pub fn entry(args: &[String]) -> Result<bool> {
+    if args.iter().skip(1).any(|a| a == "--install-creative-tools") {
+        ensure!(
+            args.len() == 2,
+            "Unexpected creative tool installation options."
+        );
+        crate::desktop::install_offline()?;
+        return Ok(true);
+    }
     #[cfg(not(feature = "rehearsal"))]
     if let Some(name) = check_name(args)? {
         let local = process::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_LocalAppData)?;

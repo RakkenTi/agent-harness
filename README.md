@@ -26,7 +26,7 @@ On Windows, inspect an assignment in **Activity** and use **Ask in side chat** f
 
 ## Install the six creative tools
 
-In version 1.0.1, open **Settings → Plugins → Install creative tools**. Review the local installation for your account. Open Studio or Game Wiki, or choose the setup action for Blender or Godot. The two editor add-ons need separate installation and activation in their editor. ElevenLabs and Meshy offer local planning and separate approval for paid generation. See the [tool guides](companions/README.md).
+In version 1.0.2, open **Settings → Plugins → Install creative tools**. Review the local installation for your account. Open Studio or Game Wiki, or choose the setup action for Blender or Godot. The two editor add-ons need separate installation and activation in their editor. ElevenLabs and Meshy offer local planning and separate approval for paid generation. See the [tool guides](companions/README.md).
 
 Ask “What can you do with the Godot plugin?” to check what the desktop can tell you locally. A verified installation alone cannot establish that an editor or provider is connected. No account, network request or generation is needed for this status check.
 
@@ -40,6 +40,8 @@ Ask “What can you do with the Godot plugin?” to check what the desktop can t
 
 ## Release policy
 
-Version 1.0.1 uses the same application identity and profile as 1.0.0. Quit and back up the profile before a manual upgrade. The downloads carry SHA-256 checksums and have no publisher signature. The Apple silicon bundle uses an ad hoc code signature and is unnotarized. There is no configured automatic update source. Keep your operating system's trust settings in place.
+Version 1.0.2 uses the same profile as 1.0.0 and 1.0.1. Quit and back up your profile before the one-time manual upgrade. On Windows, the official 1.0.2 build checks a signed release catalog and installs updates when idle by default. Open **Settings → App updates** to check now, receive notifications only or switch to manual updates. Existing preferences carry over.
+
+The [installation guide](docs/install.md) covers verification and recovery. Manual downloads include SHA-256 checksums and have no publisher code signature. The Apple silicon bundle has an ad hoc signature and is unnotarized. Linux and macOS use manual upgrades. Keep the operating system's trust settings in place.
 
 Original project code is available under the [MIT License](LICENSE). The separate [Blender extension](companions/blender-live/) uses GPL-3.0-or-later. Dependencies retain their own [licenses and notices](THIRD-PARTY-NOTICES.txt).

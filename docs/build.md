@@ -54,8 +54,8 @@ Use an ordinary user account. Some tests create isolated Git repositories and te
 
 ```powershell
 ./scripts/windows-build.ps1
-./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.1 -OutDir dist/windows
-python -B scripts/release-package.py windows 1.0.1
+./scripts/windows-package.ps1 -Image src-tauri/target/release/agent-workspace.exe -Version 1.0.2 -OutDir dist/windows
+python -B scripts/release-package.py windows 1.0.2
 ```
 
 The build script remaps local source paths. The installer packager checks the executable and bundles the two license documents. Run `scripts/windows-test.ps1` on a disposable Windows test host for setup, recovery and uninstall checks. Both installer scripts accept `-MakeNSIS` with the full path to a trusted NSIS compiler.
@@ -70,11 +70,19 @@ Run the matching packaging command on that same host with an empty target output
 
 | Target host | Command |
 | --- | --- |
-| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.1` |
-| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.1` |
-| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.1` |
+| Fedora 45 x86_64 | `python3 -B scripts/release-package.py fedora 1.0.2` |
+| Ubuntu 24.04 amd64 | `python3 -B scripts/release-package.py linux 1.0.2` |
+| Apple silicon macOS | `python3 -B scripts/release-package.py macos 1.0.2` |
 
-The packaging tools verify the package before writing its checksum. The macOS packaging step applies an ad hoc signature for local code integrity. Distribution does not include a publisher signing key or automatic update configuration.
+The packaging tools verify each package before writing its checksum. The macOS packaging step applies an ad hoc signature for local code integrity. Local builds use manual updates by default.
+
+## Windows release channel
+
+The official Windows build and setup use the same Ed25519 public key. The Windows packaging step in the [workflow](../.github/workflows/native-release.yml) fixes the HTTPS directory, public key and app-only scope. It never needs a signing secret. Leave those values unset for independent builds. The official channel does not supply portable developer tools.
+
+The release operator checks the exact application image from the installer against the build log, then signs the catalog offline. Each catalog identifies one channel, a sequence, issuance and expiration in UTC milliseconds and a compatible release or no release. Use a unique filename for each image. Renew both catalogs with increasing sequences before expiration, at most 31 days from issuance. A release image must be the exact application executable in that setup. A different build, the installer itself or a redirect cannot substitute for it.
+
+Before announcing a release, verify the catalog signatures and the downloaded image through the pinned HTTPS origin. Retain previous setups and backups for recovery. A key change requires a separate approved migration. Never add the private key to a checkout, build log, workflow or release.
 
 ## Hosted verification
 

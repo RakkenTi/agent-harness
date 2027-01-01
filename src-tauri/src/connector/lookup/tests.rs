@@ -54,6 +54,12 @@ fn task_view_uses_only_needed_fields_and_checks_scope() -> Result<()> {
         result.contains("2 outstanding tasks") && result.contains("#1") && result.contains("#3")
     );
     assert!(!result.contains("private") && !result.contains("Hidden draft"));
+    let legacy = result.replace("\n\n•", "\n•");
+    let table = output::reformat(&legacy, false);
+    assert!(table.contains("| #1 | To do | High | Mountain pass |\n| #3 | In review |"));
+    assert!(
+        output::reformat(&legacy, true).contains("\n- #1 · To do · High · Mountain pass\n- #3")
+    );
     assert!(output::format(Query::Tasks, &list, "other", "hidden/").is_err());
     list["tasks"][2]["id"] = json!(1);
     assert!(output::format(Query::Tasks, &list, "demo", "hidden/").is_err());
@@ -93,6 +99,42 @@ fn send(p: &Value, text: &str) -> Result<Request> {
         json!({"id":id(),"project":p["id"],"chat":id(),"branch":id(),"expected":0,
         "action":{"kind":"send","text":text,"options":{"access":"write","mode":"auto","route":"auto","permission":p["permission"]}}}),
     )?)
+}
+
+#[test]
+fn reply_followup_formats_local_tasks_without_sending_them_to_a_model() -> Result<()> {
+    let (_temp, h, p) = profile()?;
+    let req = send(&p, "Show my tasks from the connector")?;
+    let access = h.write(|tx| authorize(tx, &p, Query::Tasks))?;
+    let result = fetch(&req, &access, Query::Tasks, &Fixture);
+    h.apply_local(req.clone(), false, Some(&result))?;
+    for (expected, text) in [
+        (1, "Format your response in a more readable way."),
+        (
+            2,
+            "No not future responses, I just meant the previous response.",
+        ),
+        (3, "Please reformat your last answer as a table."),
+    ] {
+        let mut next = send(&p, text)?;
+        next.chat = req.chat.clone();
+        next.branch = req.branch.clone();
+        next.expected = expected;
+        let receipt = dispatch(&h, next, false, &|| true)?;
+        assert_eq!(receipt["route"], "local");
+        h.write(|tx| {
+            let messages = tx.scoped("messages", &req.project, Some(&req.chat))?;
+            let reply = messages
+                .iter()
+                .find(|m| m["role"] == "assistant" && n(m, "revision") == expected + 1)
+                .context("Missing formatted reply")?;
+            assert!(s(reply, "text").contains("| #7 | To do | High | Local sample title |"));
+            assert!(!may_reuse(reply, &json!(["local-only", true])));
+            assert!(tx.scoped("runs", &req.project, None)?.is_empty());
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 #[test]

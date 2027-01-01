@@ -458,11 +458,10 @@ impl Harness {
                 return Ok(());
             }
             if resume.is_none() && role!="implementer"{
-                for (i,m) in replies.iter().enumerate(){
-                    if i+6<replies.len() && !yes(m,"pinned"){continue;}
-                    if included_replies.contains(s(m,"id")){continue;}
-                    text.push_str(&format!("Prior {}: {}\n",s(m,"role"),s(m,"text").chars().take(if yes(m,"pinned"){3500}else{1400}).collect::<String>()));
-                }
+                brief::replay(&mut text, &replies, &included_replies);
+            }
+            if role=="assistant" && plan::routing::reply_format(objective) {
+                text.push_str("Reformat the requested earlier answer now. If the latest reply only acknowledged a formatting preference, use the substantive answer before it. Preserve its details.\n");
             }
             plan::roblox_team::guide(&mut text, &j.run, &j.task);
             text.push_str(&format!("User request:\n{objective}\n"));

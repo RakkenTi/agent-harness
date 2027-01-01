@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { ChevronRight } from 'lucide-react'
 
-type Result = { status: string; efforts?: unknown; report?: boolean }
+import { googleReading, publishReading, type GoogleReport as Result } from './ProviderOverview'
 
 function modelList(value: unknown) {
   if (!Array.isArray(value)) return 'Model list unavailable.'
@@ -28,14 +28,24 @@ function message(data: Result) {
         'CLI signed in.',
         modelList(data.efforts),
         data.report === true ? 'Usage command returned JSON.' : 'No usable usage report.',
-        'Remaining quota and reset time are unconfirmed.',
+        googleReading(data).limits?.length
+          ? 'See Provider overview for reported limits.'
+          : 'Remaining quota and reset time are unconfirmed.',
       ].join(' ')
     default:
       return 'Could not confirm account status. Check the CLI installation and try again.'
   }
 }
 
-export function GoogleStatus() {
+export async function checkGoogle(): Promise<Result> {
+  try {
+    return await invoke<Result>('google_status')
+  } catch {
+    return { status: 'unknown' }
+  }
+}
+
+export function GoogleStatus({ project }: { project?: string }) {
   const [open, toggle] = useState(false)
   const [busy, pending] = useState(false)
   const [result, show] = useState('')
@@ -46,8 +56,11 @@ export function GoogleStatus() {
     pending(true)
     show('')
     try {
-      const data = await invoke<Result>('google_status')
-      if (current === generation.current) show(message(data))
+      const data = await checkGoogle()
+      if (current === generation.current) {
+        show(message(data))
+        publishReading(project, 'google-neon', googleReading(data))
+      }
     } catch {
       if (current === generation.current) show(message({ status: 'unknown' }))
     } finally {
@@ -70,25 +83,25 @@ export function GoogleStatus() {
       </button>
       <div id={id} hidden={!open}>
         <small>
-          Check the local Antigravity CLI with your approval. It may contact Google for account
-          metadata. No prompt or project files are sent.
+          Check the local Antigravity CLI with your approval. It may contact Google for account metadata.
+          No prompt or project files are sent.
         </small>
         <button type="button" disabled={busy} onClick={check}>
           {busy ? 'Checking Google…' : 'Check Google account'}
         </button>
         <small role="status">{result}</small>
         <small>
-          Dispatch stays blocked. A signed-in account with Neon can also use metered billing.
-          Harness cannot verify the payer or rule out credit use.
+          Dispatch stays blocked. A signed-in account with Neon can also use metered billing. Harness
+          cannot verify the payer or rule out credit use.
         </small>
         <details>
           <summary>Check your plan and quota in Antigravity</summary>
           <small>
-            Personal Neon access requires Google AI Ultra, paid Google AI Pro or an eligible device
-            trial. Open <code>/usage</code> in the Antigravity CLI to check your plan and limits.
-            Review <strong>Use AI Credits</strong> in <code>/config</code> before working there.
-            That option applies to personal plans only. The CLI cannot lock a headless run to a
-            specific personal subscription. This check never changes settings or enables routing.
+            Personal Neon access requires Google AI Ultra, paid Google AI Pro or an eligible device trial.
+            Open <code>/usage</code> in the Antigravity CLI to check your plan and limits. Review{' '}
+            <strong>Use AI Credits</strong> in <code>/config</code> before working there. That option
+            applies to personal plans only. The CLI cannot lock a headless run to a specific personal
+            subscription. This check never changes settings or enables routing.
           </small>
         </details>
       </div>

@@ -245,7 +245,7 @@ pub(crate) fn subscription(
     }
     (
         out,
-        json!({"checkedAt":at,"windows":windows,"status":status}),
+        json!({"checkedAt":at,"windows":windows,"status":status,"signedIn":signed}),
     )
 }
 

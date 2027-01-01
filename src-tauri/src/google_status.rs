@@ -177,9 +177,7 @@ fn neon_efforts(text: &str) -> Vec<&'static str> {
     levels
 }
 
-// /cli/commands/usage/ documents JSON output, but no schema proving the
-// individual payer, overage policy, remaining allowance or reset instant.
-// This flag describes only receipt of JSON. Never persist it as plan evidence.
+// A usage report is display data only. It cannot establish who pays.
 fn json_received(text: &str) -> bool {
     fn usable(row: &Value) -> bool {
         row.as_object().is_some_and(|o| {
@@ -196,6 +194,64 @@ fn json_received(text: &str) -> bool {
     }
 }
 
+// Project only the documented usage command's numeric limits and UTC timestamps.
+// Do not forward account details, model names, custom labels or raw CLI output.
+fn quota_rows(text: &str) -> Vec<Value> {
+    let Ok(report) = serde_json::from_str::<Value>(text) else {
+        return vec![];
+    };
+    let rows = report
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(std::slice::from_ref(&report));
+    let timestamp = regex::Regex::new(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$").unwrap();
+    let mut limits = vec![];
+    for row in rows {
+        if row["status"] != "SUCCESS" || row["command"]["name"] != "usage" {
+            continue;
+        }
+        let Some(groups) = row
+            .pointer("/command/data/groups")
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        for (index, group) in groups.iter().take(12).enumerate() {
+            let Some(buckets) = group["buckets"].as_array() else {
+                continue;
+            };
+            for bucket in buckets.iter().take(8) {
+                let Some(left) = bucket["remaining_fraction"]
+                    .as_f64()
+                    .filter(|n| (0.0..=1.0).contains(n))
+                else {
+                    continue;
+                };
+                let label = match bucket["id"].as_str() {
+                    Some("gemini-weekly" | "gemini-5h") => "Gemini".into(),
+                    Some("3p-weekly" | "3p-5h") => "Claude / GPT".into(),
+                    _ => format!("Group {}", index + 1),
+                };
+                let window = match bucket["window"].as_str() {
+                    Some("5h") => "5h",
+                    Some("weekly") => "Weekly",
+                    _ => "Limit",
+                };
+                let reset = bucket["reset_time"]
+                    .as_str()
+                    .filter(|v| timestamp.is_match(v));
+                limits.push(
+                    json!({"label":format!("{label} · {window}"),"fraction":left,"reset":reset}),
+                );
+                if limits.len() >= 24 {
+                    return limits;
+                }
+            }
+        }
+    }
+    limits
+}
+
 fn inspect(mut run: impl FnMut(&[&str]) -> Result<(Option<i32>, String)>) -> Result<Value> {
     match run(&["--no-server", "login", "--status"])?.0 {
         Some(1) => return Ok(json!({"status":"signedOut"})),
@@ -207,8 +263,16 @@ fn inspect(mut run: impl FnMut(&[&str]) -> Result<(Option<i32>, String)>) -> Res
         _ => None,
     };
     let report = run(&["--no-server", "usage", "--json"])
-        .is_ok_and(|(code, text)| code == Some(0) && json_received(&text));
-    Ok(json!({"status":"signedIn","efforts":efforts,"report":report}))
+        .ok()
+        .filter(|(code, text)| *code == Some(0) && json_received(text));
+    let mut result = json!({"status":"signedIn","efforts":efforts,"report":report.is_some()});
+    if let Some((_, text)) = report {
+        let limits = quota_rows(&text);
+        if !limits.is_empty() {
+            result["limits"] = json!(limits);
+        }
+    }
+    Ok(result)
 }
 
 pub(crate) fn check() -> Value {
@@ -240,6 +304,25 @@ pub(crate) fn check() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn usage_projection_keeps_only_valid_quota_and_reset_fields() {
+        let report = json!({"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+            {"name":"private","buckets":[
+                {"id":"gemini-5h","window":"5h","remaining_fraction":0.78,"reset_time":"2027-01-03T14:38:34Z"},
+                {"id":"private","window":"weekly","remaining_fraction":0,"reset_time":"private"},
+                {"remaining_fraction":1.1},{"remaining_fraction":"private"}
+            ]}
+        ]}}});
+        let result = inspect(|_| Ok((Some(0), report.to_string()))).unwrap();
+        assert_eq!(
+            result["limits"],
+            json!([
+                {"label":"Gemini · 5h","fraction":0.78,"reset":"2027-01-03T14:38:34Z"},
+                {"label":"Group 1 · Weekly","fraction":0.0,"reset":null}
+            ])
+        );
+        assert!(!result.to_string().contains("private"));
+    }
     #[test]
     fn login_required_before_accessing_catalog_or_usage() {
         for code in [Some(1), Some(2), None] {

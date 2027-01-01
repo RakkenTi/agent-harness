@@ -1,5 +1,6 @@
 import { ContextMeter } from "./ContextMeter";
 import { BudgetNotice } from "./Budget";
+import { ProviderShortcut } from "./ProviderOverview";
 import { teamAvailable, useTeamSelection } from "./roblox/team";
 import { pluginSetupIntent, safeSetupLine } from "./pluginSetupIntent";
 import { Notifications } from "./Notifications";
@@ -883,6 +884,7 @@ function Workspace({
             )}
           </nav>
           <div className="tail">
+            <ProviderShortcut project={project.id} open={() => panel("providers")} />
             <button onClick={() => panel("board")}>
               <Columns3 />
               Task board

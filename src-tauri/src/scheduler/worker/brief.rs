@@ -1,5 +1,39 @@
 use super::*;
 
+/// Reserve a short excerpt per reply, then spend the shared allowance newest first.
+pub(super) fn replay(
+    text: &mut String,
+    replies: &[Value],
+    included: &std::collections::HashSet<String>,
+) {
+    let mut extra = 24_000;
+    let mut rows = Vec::new();
+    for (age, row) in replies.iter().rev().enumerate() {
+        let pinned = yes(row, "pinned");
+        if (age >= 6 && !pinned) || included.contains(s(row, "id")) {
+            continue;
+        }
+        let base = if pinned { 3500 } else { 1400 };
+        let body = s(row, "text");
+        let end = body
+            .char_indices()
+            .nth(base + extra)
+            .map(|(i, _)| i)
+            .unwrap_or(body.len());
+        let excerpt = &body[..end];
+        extra -= excerpt.chars().count().saturating_sub(base);
+        rows.push((excerpt, end < body.len()));
+    }
+    for (excerpt, clipped) in rows.into_iter().rev() {
+        text.push_str("Prior assistant: ");
+        text.push_str(excerpt);
+        if clipped {
+            text.push_str(" [Reply truncated]");
+        }
+        text.push('\n');
+    }
+}
+
 // Only refer to a correction if the full text is actually going to this
 // recipient. A peer copying a criterion cannot replace the user's instruction.
 pub(super) fn assignment(

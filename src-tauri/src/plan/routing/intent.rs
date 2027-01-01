@@ -107,6 +107,13 @@ pub(super) fn inspect(lower: &str) -> Intent {
         single: SOLO.is_match(&text),
         ..Intent::default()
     };
+    if super::reply_format(lower) {
+        return Intent {
+            read_only: true,
+            single: true,
+            ..Intent::default()
+        };
+    }
     let mut query = false;
     let mut change = false;
     for sentence in text

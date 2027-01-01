@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { AstraMode, Options, ProviderSelection } from './model'
-import { GoogleStatus } from './GoogleStatus'
+import { GoogleStatus, checkGoogle } from './GoogleStatus'
+import { ProviderOverview, chatReading, googleReading, clearApiReadings, publishReading, type Allowance } from './ProviderOverview'
 import { ProviderLocalModel } from './ProviderLocalModel'
 import { ProviderUsage } from './ProviderUsage'
 import { ProviderBudget } from './ProviderBudget'
@@ -762,10 +763,41 @@ function Health({ result }: { result: ApiHealth }) {
   )
 }
 
+async function accountReading(project: string | undefined, account: LocalAccount) {
+  const { lane, model } = account
+  try {
+    const result = healthInfo(
+      account,
+      await invoke<ApiHealth>('direct_api', {
+        request: { op: 'check', lane, consent: true },
+      }),
+    )
+    const amounts = result.balances.map((b) => b.currency + ' ' + b.total)
+    if (result.balanceMicros != null && !result.balances.some((b) => b.currency === 'USD'))
+      amounts.push('USD ' + usd(result.balanceMicros))
+    publishReading(project, lane, {
+      at: Date.now(),
+      model,
+      verified: result.modelAvailable,
+      connection: result.modelAvailable ? 'Connected' : 'Model unverified',
+      balance:
+        amounts.join(' · ') ||
+        (lane === 'deepseek-api' && !account.allowBalance ? 'Balance checks off' : undefined),
+      note: billingStatus[result.balanceStatus],
+    })
+    return result
+  } catch {
+    publishReading(project, lane, { at: Date.now(), model, connection: 'Check incomplete' })
+    throw Error()
+  }
+}
+
 function AccountActions({
+  project,
   account,
   replace,
 }: {
+  project?: string
   account: LocalAccount
   replace: (a: LocalAccount[]) => void
 }) {
@@ -805,10 +837,7 @@ function AccountActions({
     confirm(false)
     try {
       if (action === 'check') {
-        const result = await invoke<ApiHealth>('direct_api', {
-          request: { op: 'check', lane, consent: true },
-        })
-        report(healthInfo(account, result))
+        report(await accountReading(project,account))
       } else {
         let pending: Promise<Metadata>
         if (action === 'save') {
@@ -841,6 +870,7 @@ function AccountActions({
           })
         const next = metadata(await pending)
         if (next.find((a) => a.lane === lane)?.configured !== (action === 'save')) throw Error()
+        clearApiReadings()
         replace(next)
         show(
           action === 'save' ? 'Saved to protected storage.' : 'Saved key removed from this device.',
@@ -1014,7 +1044,7 @@ function AccountActions({
   )
 }
 
-function DirectAccounts({ updated }: { updated: (accounts: LocalAccount[]) => void }) {
+function DirectAccounts({ project, updated }: { project?: string; updated: (accounts: LocalAccount[]) => void }) {
   const [open, toggle] = useState(false)
   const [accounts, set] = useState<LocalAccount[]>()
   const [error, fail] = useState(false)
@@ -1056,6 +1086,7 @@ function DirectAccounts({ updated }: { updated: (accounts: LocalAccount[]) => vo
               accounts.map((a) => (
                 <AccountActions
                   key={a.lane}
+                  project={project}
                   account={a}
                   replace={(next) => {
                     updated(next)
@@ -2067,7 +2098,6 @@ export function WorkerProviderSelector(props: ProviderSelectorProps) {
   return <ExpandSelector part="worker" props={props} />
 }
 
-type Allowance = { status: string; checkedAt: number; windows: { used: number; reset?: number }[] }
 function Editor({
   snapshot,
   project,
@@ -2110,14 +2140,54 @@ function Editor({
       })
     else update({ order: next })
   }
-  async function checkAllowance() {
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const [progress, step] = useState('')
+  async function checkAllowance(all = false) {
     if (checking || busy || changed || creating) return
     check(true)
     rejected(false)
     record(undefined)
     try {
-      const result = await invoke<Allowance>('provider_check')
-      record(result)
+      step(all ? 'Checking ChatGPT…' : '')
+      try {
+        const result = await invoke<Allowance>('provider_check')
+        if (!mounted.current) return
+        publishReading(project, 'chatgpt-astra', chatReading(result))
+        record(result)
+      } catch {
+        rejected(true)
+        publishReading(project, 'chatgpt-astra', { at: Date.now(), connection: 'Check failed' })
+      }
+      if (all && mounted.current) {
+        step('Checking Antigravity…')
+        const google = await checkGoogle()
+        if (!mounted.current) return
+        publishReading(project, 'google-neon', googleReading(google))
+        if (google.status !== 'cancelled') {
+          step('Checking saved API accounts…')
+          try {
+            const accounts = metadata(await invoke<Metadata>('direct_api', { request: { op: 'local' } }))
+            for (const account of accounts) {
+              if (!mounted.current) return
+              if (!account.configured || account.storage === 'Unavailable') {
+                publishReading(project, account.lane)
+                continue
+              }
+              step('Checking ' + services[account.lane].name + ' API…')
+              await accountReading(project, account).catch(() => undefined)
+            }
+          } catch {
+            step('Could not read API settings. Check Direct API accounts below.')
+          }
+        } else step('Checks stopped after cancellation.')
+      }
+      if (!mounted.current) return
       const fresh = await read(project)
       commit(fresh)
       set(fresh.policy)
@@ -2127,6 +2197,7 @@ function Editor({
     } catch {
       rejected(true)
     } finally {
+      step((value) => (value.endsWith('…') ? '' : value))
       check(false)
     }
   }
@@ -2161,6 +2232,8 @@ function Editor({
   }
   return (
     <fieldset disabled={busy || checking} className="pr-editor">
+      <ProviderOverview project={project} lanes={lanes} disabled={busy || checking || changed || creating} refreshAll={()=>checkAllowance(true)} />
+      {progress && <small role="status">{progress}</small>}
       <div className="pr-row">
         <label className="pr-toggle">
           <input
@@ -2186,7 +2259,7 @@ function Editor({
         </button>
       </div>
       <section className="pr-box">
-        <button type="button" onClick={checkAllowance} disabled={changed || creating || checking}>
+        <button type="button" onClick={()=>void checkAllowance()} disabled={changed || creating || checking}>
           {checking ? 'Checking allowance…' : 'Check ChatGPT allowance'}
         </button>
         <small>
@@ -2213,8 +2286,8 @@ function Editor({
           </small>
         )}
       </section>
-      <GoogleStatus />
-      <DirectAccounts updated={(accounts) => {
+      <GoogleStatus project={project} />
+      <DirectAccounts project={project} updated={(accounts) => {
         commit((old) => ({
         ...old,
         lanes: old.lanes.map((lane) => {

@@ -285,6 +285,34 @@ fn resumed_draft_uses_a_read_only_turn_for_each_worker() -> Result<()> {
 }
 
 #[test]
+fn reply_followup_recovers_long_answer_before_acknowledgment() -> Result<()> {
+    let c = Conversation::new()?;
+    c.say(0, "standard", "List the issues")?;
+    let first = c.next("assistant")?;
+    c.h.turn(&first, None, false)?;
+    let original = format!("{}#1 Final issue", "Issue • details ".repeat(700));
+    c.finish(&first, &original)?;
+    c.say(
+        1,
+        "standard",
+        "Format your response in a more readable way.",
+    )?;
+    let second = c.next("assistant")?;
+    c.h.turn(&second, None, false)?;
+    c.finish(&second, "I'll format future responses.")?;
+    c.say(
+        2,
+        "standard",
+        "No not future responses, I just meant the previous response.",
+    )?;
+    let third = c.next("assistant")?;
+    let turn = c.h.turn(&third, None, true)?;
+    assert_eq!(turn.text.matches(&original).count(), 1);
+    assert!(turn.text.contains("I'll format future responses."));
+    Ok(())
+}
+
+#[test]
 fn fresh_dispatch_replays_only_full_pinned_replies_once() -> Result<()> {
     let c = Conversation::new()?;
     c.say(0, "standard", "Keep the previous design")?;

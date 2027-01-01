@@ -103,11 +103,40 @@ fn render(mut heading: String, lines: Vec<String>, count: usize) -> String {
     if lines.len() < count {
         heading.push_str(&format!("\nShowing the first {} of {count}.", lines.len()));
     }
-    if !lines.is_empty() {
+    for line in lines {
         heading.push_str("\n\n");
-        heading.push_str(&lines.join("\n"));
+        heading.push_str(&line);
     }
     heading
+}
+
+pub(super) fn reformat(saved: &str, list: bool) -> String {
+    let mut result = String::new();
+    let mut table = false;
+    for line in saved.lines().filter(|line| !line.is_empty()) {
+        if !result.is_empty() {
+            result.push('\n');
+        }
+        if let Some(item) = line.strip_prefix("• ") {
+            let fields: Vec<_> = item.split(" · ").collect();
+            if !list && fields.len() == 4 {
+                if !table {
+                    result.push_str(
+                        "| Task | Status | Priority | Title |\n| --- | --- | --- | --- |\n",
+                    );
+                    table = true;
+                }
+                result.push_str(&format!("| {} |", fields.join(" | ")));
+            } else {
+                result.push_str("- ");
+                result.push_str(item);
+            }
+        } else {
+            result.push_str(line);
+            result.push('\n');
+        }
+    }
+    result
 }
 
 pub(super) fn format(

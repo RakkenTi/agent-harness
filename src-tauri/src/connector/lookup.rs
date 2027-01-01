@@ -274,6 +274,39 @@ pub(crate) fn dispatch(
     h.apply_local(req, consent, Some(&answer))
 }
 
+// A lookup is visible in this chat but must never enter a model prompt.
+// Reuse only the displayed snapshot, never the underlying bridge response.
+fn saved_list(tx: &Tx, req: &Request, text: &str) -> Result<Option<String>> {
+    if !crate::plan::routing::reply_format(text) || !question::eligible(req) {
+        return Ok(None);
+    }
+    let rows = tx.scoped("messages", &req.project, Some(&req.chat))?;
+    // Skip consecutive formatting turns, including a previous build's
+    // acknowledgment or blocked attempt. Stop at any different request.
+    let mut revision = req.expected;
+    for user in rows
+        .iter()
+        .rev()
+        .filter(|m| m["branch"] == req.branch && m["role"] == "user")
+    {
+        if n(user, "revision") != revision || !crate::plan::routing::reply_format(s(user, "text")) {
+            break;
+        }
+        revision -= 1;
+    }
+    let Some(row) = rows.iter().rev().find(|m| {
+        m["branch"] == req.branch && m["role"] == "assistant" && n(m, "revision") == revision
+    }) else {
+        return Ok(None);
+    };
+    if !yes(row, "connectorLookup") || !yes(row, "local") || yes(row, "blocked") {
+        return Ok(None);
+    }
+    conversation(tx, req)?;
+    let list = text.to_lowercase().contains("list") || text.to_lowercase().contains("bullet");
+    Ok(Some(output::reformat(s(row, "text"), list)))
+}
+
 /// Called by the normal send path, including replays outside the desktop.
 /// A recognized question without a verified desktop answer stays local.
 pub(crate) fn record(
@@ -284,10 +317,14 @@ pub(crate) fn record(
     receipt: &mut Value,
     answer: Option<&Answer>,
 ) -> Result<bool> {
-    let Some(query) = question::candidate(req) else {
+    let crate::Action::Send { text, .. } = &req.action else {
         return Ok(false);
     };
-    let crate::Action::Send { text, .. } = &req.action else {
+    if let Some(saved) = saved_list(tx, req, text)? {
+        crate::policy::Policy::load(tx, p, None)?.require(Operation::Read, false)?;
+        return store(tx, req, chat, receipt, text, &saved, "");
+    }
+    let Some(query) = question::candidate(req) else {
         return Ok(false);
     };
     conversation(tx, req)?;
@@ -299,6 +336,18 @@ pub(crate) fn record(
     let result = answer
         .filter(|v| question::current_permission(req, p) && v.current(tx, req, p, query))
         .unwrap_or(&blocked);
+    store(tx, req, chat, receipt, text, &result.text, result.blocked)
+}
+
+fn store(
+    tx: &Tx,
+    req: &Request,
+    chat: &mut Value,
+    receipt: &mut Value,
+    text: &str,
+    body: &str,
+    blocked: &str,
+) -> Result<bool> {
     let time = now();
     if req.expected == 0 {
         chat["title"] = json!("Connector lookup");
@@ -306,20 +355,20 @@ pub(crate) fn record(
     chat["revision"] = json!(req.expected + 1);
     chat["at"] = json!(time);
     tx.put("chats", chat)?;
-    for (role, body, at) in [("user", text, time), ("assistant", &result.text, time + 1)] {
+    for (role, body, at) in [("user", text, time), ("assistant", body, time + 1)] {
         let mut row = json!({"id":id(),"project":req.project,"chat":req.chat,"branch":req.branch,
             "revision":req.expected+1,"role":role,"text":body,"at":at,"attachments":[],
             "local":true,"pluginStatus":true,"connectorLookup":true,"connectorSource":"local-only"});
         if role == "assistant" {
-            row["blocked"] = json!(!result.blocked.is_empty());
-            if !result.blocked.is_empty() {
-                row["blockedKind"] = json!(result.blocked);
+            row["blocked"] = json!(!blocked.is_empty());
+            if !blocked.is_empty() {
+                row["blockedKind"] = json!(blocked);
             }
         }
         tx.put("messages", &row)?;
     }
     if let Some(draft) = tx.find("drafts", &req.chat)?
-        && draft["text"] == *text
+        && draft["text"] == text
         && draft["attachments"].as_array().is_some_and(Vec::is_empty)
     {
         tx.remove("drafts", &req.chat)?;

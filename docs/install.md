@@ -4,15 +4,15 @@ Choose a file from the [official releases](https://github.com/RakkenTi/agent-har
 
 ## Upgrade from 1.0.0 or 1.0.1
 
-Save your work, fully quit the running app and back up the closed profile and your projects. Use the same desktop edition and architecture. Version 1.0.4 reuses the existing profile. Run the verified installer once on Windows, install the newer package on Linux or replace the closed application bundle on macOS. Reopen the app and check your project and permissions. Future Linux and macOS releases use the same manual steps.
+Save your work, fully quit the running app and back up the closed profile and your projects. Use the same desktop edition and architecture. Version 1.0.5 reuses the existing profile. Run the verified installer once on Windows, install the newer package on Linux or replace the closed application bundle on macOS. Reopen the app and check your project and permissions. Future Linux and macOS releases use the same manual steps.
 
 ## Windows x64
 
 Run the following in PowerShell from the download directory. The two hashes should match.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.4-x64-setup.exe
-Get-Content -LiteralPath .\Agent-Harness-1.0.4-x64-setup.exe.sha256
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Agent-Harness-1.0.5-x64-setup.exe
+Get-Content -LiteralPath .\Agent-Harness-1.0.5-x64-setup.exe.sha256
 ```
 
 Use an ordinary Windows account with the [Microsoft WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) installed. Run the checked setup file. Choose the desktop shortcut and sign-in behavior you want. The application installs at `%LOCALAPPDATA%\Programs\Agent Harness Desktop\Agent Harness Desktop.exe`.
@@ -44,15 +44,15 @@ For offline maintenance, quit the app and run the installed executable with the 
 ## Fedora 45 x86_64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.4-fc45.x86_64.rpm.sha256
-sudo dnf install ./Agent-Harness-1.0.4-fc45.x86_64.rpm
+sha256sum --check Agent-Harness-1.0.5-fc45.x86_64.rpm.sha256
+sudo dnf install ./Agent-Harness-1.0.5-fc45.x86_64.rpm
 ```
 
 ## Ubuntu 24.04 amd64
 
 ```sh
-sha256sum --check Agent-Harness-1.0.4-amd64.deb.sha256
-sudo apt install ./Agent-Harness-1.0.4-amd64.deb
+sha256sum --check Agent-Harness-1.0.5-amd64.deb.sha256
+sudo apt install ./Agent-Harness-1.0.5-amd64.deb
 ```
 
 Only proceed with installation after a successful checksum check and if local policy accepts an unsigned package. Both Linux packages provide `agent-harness-desktop`. Launch it from the desktop menu as your normal account. The app requires a graphical session. Optional integrations can require a running keyring, session bus, or working user namespaces. No package repository or signing root is installed.
@@ -60,7 +60,7 @@ Only proceed with installation after a successful checksum check and if local po
 ## macOS on Apple silicon
 
 ```sh
-shasum -a 256 -c Agent-Harness-1.0.4-arm64.app.zip.sha256
+shasum -a 256 -c Agent-Harness-1.0.5-arm64.app.zip.sha256
 ```
 
 After verification, expand the archive and move **Agent Harness Desktop.app** to Applications if your device allows it. The bundle has no Developer ID signature or notarization. macOS may refuse to launch it. Keep Gatekeeper enabled and follow [Apple's guidance](https://support.apple.com/en-us/102445). A local build is another option.

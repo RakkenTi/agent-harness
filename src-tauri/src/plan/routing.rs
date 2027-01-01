@@ -4,6 +4,19 @@ use super::*;
 use std::collections::HashSet;
 mod intent;
 
+/// Match the whole request so a second instruction to edit files retains its route.
+pub(crate) fn reply_format(text: &str) -> bool {
+    static FORMAT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r"(?ix)^\s*(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?",
+            r"(?:(?:re)?format\s+|make\s+|(?:no[,\s]+)?(?:not\s+future\s+responses?[,.]?\s+)?i\s+(?:just\s+)?mean(?:t)?\s+)",
+            r"(?:(?:the|your|that)\s+)?(?:(?:previous|last|prior|above|earlier)\s+)?(?:response|answer|reply|message)",
+            r"(?:\s+(?:in\s+a\s+more\s+readable\s+way|more\s+readable|easier\s+to\s+read|as\s+a\s+(?:table|list)|(?:with|as)\s+bullet\s+points))?[.!?]*\s*$"
+        )).unwrap()
+    });
+    FORMAT.is_match(text)
+}
+
 pub(crate) fn for_message(opts: &Options, text: &str) -> Options {
     let mut effective = opts.clone();
     if (opts.roblox_team || matches!(opts.mode.as_str(), "" | "auto"))
@@ -460,6 +473,30 @@ mod tests {
             let display = preview(prompt, &opts, 4)?;
             assert_eq!(display["editing"], access == "write");
             assert_eq!(display["count"], count);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reply_followup_uses_one_reader_without_downgrading_file_edits() -> Result<()> {
+        let opt = Options {
+            mode: "auto".into(),
+            access: "write".into(),
+            ..Default::default()
+        };
+        for text in [
+            "Format your response in a more readable way.",
+            "No not future responses, I just meant the previous response.",
+            "Please reformat your last answer as a table.",
+        ] {
+            assert!(!yes(&preview(text, &opt, 4)?, "editing"), "{text}");
+        }
+        for text in [
+            "Format your response and save it to notes.md",
+            "Format the previous response.json",
+            "Implement the previous response",
+        ] {
+            assert!(yes(&preview(text, &opt, 4)?, "editing"), "{text}");
         }
         Ok(())
     }

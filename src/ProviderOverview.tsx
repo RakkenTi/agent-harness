@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import type { ReactNode } from 'react'
 import { Gauge, RefreshCw } from 'lucide-react'
 import './provider-overview.css'
 
@@ -67,6 +69,10 @@ export function chatReading(a: Allowance): Reading {
     at: a.checkedAt,
     connection: a.signedIn ? 'Signed in' : 'Sign-in unconfirmed',
     verified: a.signedIn,
+    note:
+      a.status === 'Cannot rule out use of extra credits'
+        ? 'Tasks could spend extra credits. Subscription-only use could not be verified.'
+        : a.status,
     limits: a.windows
       .filter((w) => Number.isFinite(w.used) && w.used >= 0 && w.used <= 100)
       .map((w, i) => ({
@@ -179,12 +185,21 @@ export function ProviderShortcut({ project, open }: { project: string; open: () 
       title="Last checked balances and lowest remaining limits"
     >
       <Gauge />
-      <span>Provider usage{items.length > 0 && <span className="po-values">{items}</span>}</span>
+      <span>
+        Provider usage
+        {items.length > 0 && <span className="po-values">{items}</span>}
+      </span>
     </button>
   )
 }
 
+type ApiId = 'openai-astra' | 'deepseek-api'
+export type Panel = { id: ApiId; action?: 'save' | 'forget' | 'check' }
+type Subscription = 'google-neon' | 'chatgpt-astra'
 export function ProviderOverview({
+  resetAccount,
+  refreshOne,
+  apiPanel,
   project,
   lanes,
   disabled,
@@ -194,8 +209,68 @@ export function ProviderOverview({
   lanes: Lane[]
   disabled: boolean
   refreshAll: () => Promise<void>
+  resetAccount: (id: Subscription) => void
+  refreshOne: (id: Subscription) => Promise<void>
+  apiPanel: (panel: Panel) => ReactNode
 }) {
   const data = useReadings(project)
+  const [panel, select] = useState<Panel>()
+  const [manage, setManage] = useState<Subscription>()
+  const [pending, setPending] = useState<Subscription>()
+  const [message, notify] = useState<{ id: Subscription; text: string }>()
+  const locked = disabled || !!pending
+  async function subscription(
+    id: Subscription,
+    action: 'connect' | 'disconnect' | 'install' | 'refresh',
+  ) {
+    if (locked) return
+    setPending(id)
+    notify(undefined)
+    try {
+      if (action === 'refresh') return await refreshOne(id)
+      const { status } = await invoke<{ status: string }>('provider_auth', {
+        provider: id,
+        action,
+      })
+      if (status === 'done' || status === 'failed' || status === 'missing') {
+        for (const key of cache.keys()) publishReading(key, id)
+        resetAccount(id)
+      }
+      if (status === 'missing') {
+        publishReading(project, id, {
+          at: Date.now(),
+          connection: 'CLI missing',
+        })
+        setManage(id)
+      } else if (status === 'opened') {
+        notify({ id, text: 'Finish installing the CLI, then click Connect.' })
+      } else if (status === 'cancelled') {
+        notify({ id, text: 'Cancelled. Account unchanged.' })
+      } else if (status === 'done') {
+        publishReading(project, id, {
+          at: Date.now(),
+          connection: action === 'connect' ? 'Checking…' : 'Signed out',
+        })
+        if (action === 'connect') await refreshOne(id)
+        else notify({ id, text: 'Signed out of the shared CLI on this device.' })
+      } else throw Error()
+    } catch {
+      if (action !== 'install')
+        publishReading(project, id, {
+          at: Date.now(),
+          connection: 'Unconfirmed',
+        })
+      notify({
+        id,
+        text:
+          action === 'install'
+            ? 'Could not open the installation guide.'
+            : 'Could not confirm the account change. Check the CLI and refresh.',
+      })
+    } finally {
+      setPending(undefined)
+    }
+  }
   const [confirm, ask] = useState(false)
   const last = Math.max(0, ...Object.values(data).map((r) => r?.at ?? 0))
   return (
@@ -212,7 +287,7 @@ export function ProviderOverview({
         <button
           type="button"
           className="pr-last"
-          disabled={disabled}
+          disabled={locked}
           onClick={() => ask(!confirm)}
           aria-expanded={confirm}
         >
@@ -222,12 +297,12 @@ export function ProviderOverview({
       </div>
       {confirm && (
         <div className="po-consent">
-          Check ChatGPT and Antigravity, then read stored API keys to check configured models and any
-          enabled DeepSeek balance. Approve each native prompt. No model tasks run.
+          Check ChatGPT and Antigravity, then read stored API keys to check configured models and
+          any enabled DeepSeek balance. Approve each native prompt. No model tasks run.
           <div className="pr-row">
             <button
               type="button"
-              disabled={disabled}
+              disabled={locked}
               onClick={() => {
                 ask(false)
                 void refreshAll()
@@ -248,7 +323,9 @@ export function ProviderOverview({
         const lane = matches.find((l) => l.available) ?? matches[0]
         const setup = lane?.directSetup
         const r =
-          setup && (setup.status !== 'saved' || setup.model !== data[id]?.model) ? undefined : data[id]
+          setup && (setup.status !== 'saved' || setup.model !== data[id]?.model)
+            ? undefined
+            : data[id]
         const state =
           r?.connection ??
           (setup?.status === 'saved'
@@ -260,21 +337,17 @@ export function ProviderOverview({
                 : 'Not checked')
         const google = id === 'google-neon'
         const stale = r && staleReading(id, r)
-        const ready =
-          !google && lane?.available && !stale && r?.verified && !r.limits?.some((l) => l.left === 0)
-        const reason = google
-          ? 'Antigravity cannot confirm subscription-only billing. Routing remains blocked.'
-          : setup?.status === 'missing'
-            ? 'Add a key under Direct API accounts below.'
-            : setup?.status === 'invalid'
-              ? 'Review the saved key and selected model in Direct API accounts.'
-              : stale
-                ? 'Refresh all to verify current availability.'
-                : !r
-                  ? 'Use Refresh all or check this account below.'
-                  : lane?.reason || 'Check this account below to verify access.'
+        const sub = id === 'chatgpt-astra' || id === 'google-neon'
+        const missing = state === 'CLI missing'
+        const exhausted = !!r?.limits?.some((l) => !expired(l) && l.left === 0)
+        const ready = !google && lane?.available && !stale && r?.verified && !exhausted
         const blocked =
-          google || setup?.status === 'missing' || setup?.status === 'invalid' || (r && !lane?.available)
+          google ||
+          exhausted ||
+          (setup && setup.status !== 'saved') ||
+          (r && !lane?.available) ||
+          missing ||
+          state === 'Signed out'
         const routing = blocked
           ? 'Blocked'
           : stale
@@ -282,21 +355,48 @@ export function ProviderOverview({
             : ready
               ? 'Ready to use'
               : 'Unverified'
+        const reason = google
+          ? 'Usage only. Antigravity cannot rule out extra credit charges for tasks.'
+          : missing
+            ? 'Install the Codex CLI, then connect again.'
+            : state === 'Signed out'
+              ? 'Connect to sign in again.'
+              : setup?.status === 'missing'
+                ? 'Connect with an API key to use this account.'
+                : setup?.status === 'invalid'
+                  ? 'Replace the key or correct the model in Manage.'
+                  : exhausted
+                    ? 'Plan limit reached. Refresh after the reset.'
+                    : !r
+                      ? 'Refresh to check access or connect an account.'
+                      : !r.verified
+                        ? 'Account or model access unconfirmed. Check the account and refresh.'
+                        : !lane?.available
+                          ? lane?.reason || 'Task access unavailable. Check routing permissions.'
+                          : stale
+                            ? 'Refresh to verify current availability.'
+                            : ''
+        const expanded = sub ? manage === id : panel?.id === id
         return (
-          <div key={id} className="po-row">
+          <div
+            key={id}
+            className="po-row"
+            role="group"
+            aria-label={id === 'openai-astra' ? 'OpenAI API account overview' : name + ' ' + kind}
+          >
             <div>
               <strong>{name}</strong>
               <small>{kind}</small>
-            </div>
-            <div>
               <span className="po-status" data-ok={!!r?.verified && !stale}>
                 {state}
               </span>
-              <details>
-                <summary className={blocked ? 'po-blocked' : undefined}>{routing}</summary>
-                <small>{reason}</small>
-                {r?.note && <small>{r.note}</small>}
-              </details>
+            </div>
+            <div>
+              <strong className={blocked ? 'po-blocked' : undefined}>{routing}</strong>
+              {missing && google && <small>Install the Antigravity CLI, then connect again.</small>}
+              {reason && <small>{reason}</small>}
+              {r?.note && r.note !== reason && (!sub || !ready) && <small>{r.note}</small>}
+              {stale && blocked && <small>Refresh to recheck the last reported restriction.</small>}
             </div>
             <div className="po-reading">
               {r?.limits?.length ? (
@@ -336,6 +436,125 @@ export function ProviderOverview({
                 </small>
               )}
             </div>
+            <div className="po-tools">
+              {sub ? (
+                <>
+                  {missing && (
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => void subscription(id, 'install')}
+                    >
+                      Install CLI ↗
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => void subscription(id, r?.verified ? 'disconnect' : 'connect')}
+                  >
+                    {r?.verified ? 'Disconnect' : 'Connect'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={'Refresh ' + name + ' ' + kind}
+                    disabled={locked}
+                    onClick={() => void subscription(id, 'refresh')}
+                  >
+                    Refresh
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    aria-expanded={expanded}
+                    onClick={() => setManage(expanded ? undefined : id)}
+                  >
+                    Manage
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() =>
+                      select({
+                        id,
+                        action: setup?.status === 'saved' ? 'forget' : 'save',
+                      })
+                    }
+                  >
+                    {setup?.status === 'saved' ? 'Disconnect' : 'Connect'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={'Refresh ' + name + ' ' + kind}
+                    disabled={locked || setup?.status !== 'saved'}
+                    onClick={() => select({ id, action: 'check' })}
+                  >
+                    Refresh
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    aria-expanded={expanded}
+                    onClick={() => select(expanded ? undefined : { id })}
+                  >
+                    Manage
+                  </button>
+                </>
+              )}
+            </div>
+            {pending === id && (
+              <small className="po-wide" role="status">
+                Waiting for confirmation or browser sign-in…
+              </small>
+            )}
+            {message?.id === id && (
+              <small className="po-wide" role="status">
+                {message.text}
+              </small>
+            )}
+            {expanded && (
+              <div className="po-wide po-consent">
+                {sub ? (
+                  <>
+                    <small>
+                      Connect opens browser sign-in through {google ? 'Antigravity' : 'Codex'}.
+                      Disconnect signs out of the shared CLI for other apps on this device too. To
+                      change accounts, disconnect and reconnect.
+                    </small>
+                    {!missing && (
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => void subscription(id, 'install')}
+                      >
+                        CLI installation guide ↗
+                      </button>
+                    )}
+                    {!r?.verified && !missing && (
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => void subscription(id, 'disconnect')}
+                      >
+                        Sign out of CLI
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  panel && (
+                    <>
+                      <button type="button" className="pr-last" onClick={() => select(undefined)}>
+                        Close
+                      </button>
+                      {apiPanel(panel)}
+                    </>
+                  )
+                )}
+              </div>
+            )}
           </div>
         )
       })}

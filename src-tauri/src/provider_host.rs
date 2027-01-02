@@ -7,7 +7,7 @@ use std::path::Path;
 #[cfg(windows)]
 mod account;
 #[cfg(windows)]
-pub(crate) use account::{cached as subscription_offers, refresh};
+pub(crate) use account::{authenticate, cached as subscription_offers, refresh};
 #[cfg(windows)]
 pub(crate) mod native;
 

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { AstraMode, Options, ProviderSelection } from './model'
 import { GoogleStatus, checkGoogle } from './GoogleStatus'
-import { ProviderOverview, chatReading, googleReading, clearApiReadings, publishReading, type Allowance } from './ProviderOverview'
+import { ProviderOverview, chatReading, googleReading, clearApiReadings, publishReading, type Allowance, type Panel } from './ProviderOverview'
 import { ProviderLocalModel } from './ProviderLocalModel'
 import { ProviderUsage } from './ProviderUsage'
 import { ProviderBudget } from './ProviderBudget'
@@ -783,7 +783,7 @@ async function accountReading(project: string | undefined, account: LocalAccount
       balance:
         amounts.join(' · ') ||
         (lane === 'deepseek-api' && !account.allowBalance ? 'Balance checks off' : undefined),
-      note: billingStatus[result.balanceStatus],
+      note: [result.reason, billingStatus[result.balanceStatus]].filter(Boolean).join(' · '),
     })
     return result
   } catch {
@@ -796,14 +796,16 @@ function AccountActions({
   project,
   account,
   replace,
+  initial,
 }: {
+  initial?: ApiAction
   project?: string
   account: LocalAccount
   replace: (a: LocalAccount[]) => void
 }) {
   const { lane, storage, configured } = account
   const { name, models } = services[lane]
-  const [action, choose] = useState<ApiAction>()
+  const [action, choose] = useState<ApiAction | undefined>(storage === 'Unavailable' || (!configured && initial !== 'save') ? undefined : initial)
   const [busy, wait] = useState(false)
   const [notice, show] = useState('')
   const [error, fail] = useState('')
@@ -1042,6 +1044,27 @@ function AccountActions({
       )}
     </fieldset>
   )
+}
+
+function InlineAccount({panel,project,updated}:{panel:Panel;project?:string;updated:(next:LocalAccount[])=>void}) {
+  const [account, setAccount] = useState<LocalAccount>()
+  const [error, fail] = useState(false)
+  useEffect(()=>{
+    let active = true
+    void invoke<Metadata>('direct_api',{request:{op:'local'}}).then(value=>{
+      if (!active) return
+      const found = metadata(value).find(a=>a.lane===panel.id)
+      if(!found) throw Error()
+      setAccount(found)
+    }).catch(()=>{if(active)fail(true)})
+    return ()=>{active=false}
+  },[panel.id])
+  if(error) return <small role="alert">Account settings unavailable. Close and try again.</small>
+  if(!account) return <small role="status">Reading account settings…</small>
+  return <AccountActions project={project} account={account} initial={panel.action} replace={next=>{
+    setAccount(next.find(a=>a.lane===panel.id))
+    updated(next)
+  }}/>
 }
 
 function DirectAccounts({ project, updated }: { project?: string; updated: (accounts: LocalAccount[]) => void }) {
@@ -2148,6 +2171,33 @@ function Editor({
     }
   }, [])
   const [progress, step] = useState('')
+  function updateAccounts(accounts:LocalAccount[]) {
+        commit((old) => ({
+        ...old,
+        lanes: old.lanes.map((lane) => {
+          const a = accounts.find((item) => item.lane === lane.id)
+          if (!a) return lane
+          return {
+            ...lane,
+            ...(lane.supportsDirect ? {available:false, localReservationMicros:undefined, reason:'Refresh provider settings to recheck this model.'} : {}),
+            directSetup: a.configured
+              ? { status: 'saved', model: a.model, private: a.allowPrivate }
+              : { status: 'missing' },
+          }
+        }),
+        }))
+        if (lanes.some(l => l.supportsDirect))
+          void read(project).then((fresh) => commit((old) =>
+            old.revision === fresh.revision ? { ...old, lanes: fresh.lanes } : old
+          )).catch(() => report('Refresh provider settings to recheck local reservations.'))
+        }
+  async function refreshOne(id:'google-neon'|'chatgpt-astra') {
+    if(id==='chatgpt-astra') return checkAllowance()
+    check(true)
+    try {
+      publishReading(project,id,googleReading(await checkGoogle()))
+    } finally { check(false) }
+  }
   async function checkAllowance(all = false) {
     if (checking || busy || changed || creating) return
     check(true)
@@ -2232,7 +2282,9 @@ function Editor({
   }
   return (
     <fieldset disabled={busy || checking} className="pr-editor">
-      <ProviderOverview project={project} lanes={lanes} disabled={busy || checking || changed || creating} refreshAll={()=>checkAllowance(true)} />
+      <ProviderOverview project={project} refreshOne={refreshOne} resetAccount={id=>{if(id==='chatgpt-astra'){record(undefined);rejected(false)}}}
+        apiPanel={panel=><InlineAccount key={panel.id+(panel.action??'manage')} project={project} panel={panel} updated={updateAccounts}/>} lanes={lanes} disabled={busy || checking || changed || creating} refreshAll={()=>checkAllowance(true)} />
+      {(changed || creating) && <small>Save or discard pending changes to use the account controls.</small>}
       {progress && <small role="status">{progress}</small>}
       <div className="pr-row">
         <label className="pr-toggle">
@@ -2287,26 +2339,7 @@ function Editor({
         )}
       </section>
       <GoogleStatus project={project} />
-      <DirectAccounts project={project} updated={(accounts) => {
-        commit((old) => ({
-        ...old,
-        lanes: old.lanes.map((lane) => {
-          const a = accounts.find((item) => item.lane === lane.id)
-          if (!a) return lane
-          return {
-            ...lane,
-            ...(lane.supportsDirect ? {available:false, localReservationMicros:undefined, reason:'Refresh provider settings to recheck this model.'} : {}),
-            directSetup: a.configured
-              ? { status: 'saved', model: a.model, private: a.allowPrivate }
-              : { status: 'missing' },
-          }
-        }),
-        }))
-        if (lanes.some(l => l.supportsDirect))
-          void read(project).then((fresh) => commit((old) =>
-            old.revision === fresh.revision ? { ...old, lanes: fresh.lanes } : old
-          )).catch(() => report('Refresh provider settings to recheck local reservations.'))
-      }} />
+      <DirectAccounts project={project} updated={updateAccounts} />
       <ProviderLocalModel
         project={project}
         refresh={async () => {

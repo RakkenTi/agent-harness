@@ -236,7 +236,7 @@ pub(super) fn preview(id: &str) -> Result<(), &'static str> {
 
 const BROWSER: &str = "Could not open the system browser.";
 #[cfg(windows)]
-fn launch(target: &str) -> Result<(), &'static str> {
+pub(crate) fn launch(target: &str) -> Result<(), &'static str> {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let wide = Zeroizing::new(target.encode_utf16().chain([0]).collect::<Vec<_>>());
     let result = unsafe {
@@ -257,7 +257,7 @@ fn launch(target: &str) -> Result<(), &'static str> {
 }
 
 #[cfg(unix)]
-fn launch(target: &str) -> Result<(), &'static str> {
+pub(crate) fn launch(target: &str) -> Result<(), &'static str> {
     use std::process::{Command, Stdio};
     #[cfg(target_os = "macos")]
     let mut command = Command::new("/usr/bin/open");

@@ -8,6 +8,7 @@ mod review;
 #[cfg(test)]
 mod tests;
 mod transport;
+pub(crate) use transport::launch as open_provider_page;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

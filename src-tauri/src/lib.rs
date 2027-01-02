@@ -3,6 +3,7 @@ mod direct_api;
 mod creative_accounts;
 mod creative_chat;
 mod google_status;
+mod provider_auth;
 mod page_preview;
 mod addons;
 mod provider_host;

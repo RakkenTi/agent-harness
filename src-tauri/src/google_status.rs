@@ -275,6 +275,20 @@ fn inspect(mut run: impl FnMut(&[&str]) -> Result<(Option<i32>, String)>) -> Res
     Ok(result)
 }
 
+pub(crate) fn authenticate(login: bool) -> Result<&'static str> {
+    let _lock = BUSY.try_lock().ok().context(CHECK)?;
+    let Some(path) = installed() else {
+        return Ok("missing");
+    };
+    let hash = fingerprint(&path)?;
+    let mut cmd = command(&path, &["--no-server"]);
+    cmd.env_remove("CI");
+    crate::provider_auth::confirm(cmd, "Antigravity", login, || {
+        ensure!(installed().as_ref() == Some(&path) && fingerprint(&path)? == hash, CHECK);
+        Ok(())
+    })
+}
+
 pub(crate) fn check() -> Value {
     let Ok(_lock) = BUSY.try_lock() else {
         return json!({"status":"busy"});

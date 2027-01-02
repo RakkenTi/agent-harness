@@ -171,6 +171,15 @@ async fn addons(local: State<'_, Host>, request: crate::addons::Request) -> Repl
 }
 
 #[tauri::command]
+async fn provider_auth(local: State<'_, Host>, provider: String, action: String) -> Reply<Value> {
+    let root = local.profile.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::provider_auth::run(&root, &provider, &action)
+            .map(|status| json!({"status":status}))
+            .map_err(|_| "Provider account action unavailable.".to_owned())
+    }).await.map_err(|_| "Account action interrupted.".to_owned())?
+}
+#[tauri::command]
 async fn google_status() -> Reply<Value> {
     tauri::async_runtime::spawn_blocking(crate::google_status::check)
         .await
@@ -1014,7 +1023,7 @@ pub fn run() {
             providers,
             addons,
             provider_check,
-            google_status,
+            provider_auth, google_status,
             direct_api,
             local_model,
             hub,

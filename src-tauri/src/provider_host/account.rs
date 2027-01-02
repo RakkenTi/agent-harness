@@ -104,6 +104,20 @@ fn read() -> Result<(Vec<Evidence>, Value)> {
     anyhow::bail!("Incomplete account data")
 }
 
+pub(crate) fn authenticate(_root: &Path, login: bool) -> Result<&'static str> {
+    let _lock = PROBE.try_lock().ok().context("Busy")?;
+    let Some(path) = process::find("codex").filter(|p| p.is_absolute()) else {
+        return Ok("missing");
+    };
+    let mut cmd = process::hidden(&path);
+    cmd.current_dir(process::system(""));
+    super::restrict(&mut cmd);
+    crate::provider_auth::confirm(cmd, "Codex", login, || {
+        *LAST.lock().ok().context("Busy")? = None;
+        Ok(())
+    })
+}
+
 pub(crate) fn refresh(root: &Path, force: bool) -> Result<Value> {
     let _probe = PROBE
         .lock()

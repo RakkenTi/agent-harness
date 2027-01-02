@@ -21,14 +21,14 @@
   gap: 7px;
 }
 .po-status:before {
-  content: '';
+  content: "";
   width: 7px;
   height: 7px;
   flex: none;
   border-radius: 50%;
   background: var(--muted);
 }
-.po-status[data-ok='true']:before {
+.po-status[data-ok="true"]:before {
   background: #75dcba;
 }
 .po-row summary {
@@ -103,4 +103,36 @@
   .po-reading {
     grid-column: 1 / -1;
   }
+}
+
+.po-row .po-status {
+  margin-top: 6px;
+}
+.po-tools,
+.po-wide {
+  grid-column: 1 / -1;
+}
+.po-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.po-tools button {
+  min-height: 30px;
+  padding: 4px 10px;
+}
+.po-tools button:first-child {
+  color: var(--sky);
+}
+.po-wide {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.po-wide .pr-account {
+  min-width: 0;
+  margin-top: 8px;
+}
+.po-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

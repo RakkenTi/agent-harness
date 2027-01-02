@@ -187,7 +187,7 @@ fn refresh_inner(
     Ok(summary)
 }
 
-fn command(exe: &Path, root: &Path, project: Option<&Path>) -> Result<Command> {
+fn base_command(exe: &Path, root: &Path, project: Option<&Path>) -> Result<Command> {
     let safe = |p: &Path| !p.starts_with(root) && project.is_none_or(|dir| !p.starts_with(dir));
     let dirs = runner::directories()
         .into_iter()
@@ -218,6 +218,24 @@ fn command(exe: &Path, root: &Path, project: Option<&Path>) -> Result<Command> {
         }
     }
     restrict(&mut cmd);
+    Ok(cmd)
+}
+
+pub(crate) fn authenticate(root: &Path, login: bool) -> Result<&'static str> {
+    let _lock = PROBE.try_lock().ok().context(FAILED)?;
+    let Some(binary) = selected(root, None)? else {
+        return Ok("missing");
+    };
+    let cmd = base_command(&binary.path, root, None)?;
+    crate::provider_auth::confirm(cmd, "Codex", login, || {
+        ensure!(selected(root, None)?.as_ref() == Some(&binary), "{CHANGED}");
+        *LAST.lock().ok().context(FAILED)? = None;
+        Ok(())
+    })
+}
+
+fn command(exe: &Path, root: &Path, project: Option<&Path>) -> Result<Command> {
+    let mut cmd = base_command(exe, root, project)?;
     cmd.args(["app-server", "--disable", "multi_agent_v2"]);
     Ok(cmd)
 }

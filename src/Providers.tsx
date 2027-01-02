@@ -783,7 +783,7 @@ async function accountReading(project: string | undefined, account: LocalAccount
       balance:
         amounts.join(' · ') ||
         (lane === 'deepseek-api' && !account.allowBalance ? 'Balance checks off' : undefined),
-      note: [result.reason, billingStatus[result.balanceStatus]].filter(Boolean).join(' · '),
+      note: [result.modelAvailable ? '' : result.reason, result.balanceStatus === 'not-permitted' ? 'Choose Manage → Replace key and enable balance lookup to see credits.' : billingStatus[result.balanceStatus]].filter(Boolean).join(' · '),
     })
     return result
   } catch {
@@ -872,7 +872,7 @@ function AccountActions({
           })
         const next = metadata(await pending)
         if (next.find((a) => a.lane === lane)?.configured !== (action === 'save')) throw Error()
-        clearApiReadings()
+        clearApiReadings(lane)
         replace(next)
         show(
           action === 'save' ? 'Saved to protected storage.' : 'Saved key removed from this device.',
@@ -984,8 +984,9 @@ function AccountActions({
                     confirm(false)
                   }}
                 />
-                Allow private text if routing policy also permits it
+                Allow private text to be sent to {name} for approved tasks
               </label>
+              <small>Leave this off for account and balance checks. Sending task descriptions or approved project text also requires permission under Permissions.</small>
               {lane === 'deepseek-api' && (
                 <label className="pr-toggle">
                   <input
@@ -2286,6 +2287,9 @@ function Editor({
         apiPanel={panel=><InlineAccount key={panel.id+(panel.action??'manage')} project={project} panel={panel} updated={updateAccounts}/>} lanes={lanes} disabled={busy || checking || changed || creating} refreshAll={()=>checkAllowance(true)} />
       {(changed || creating) && <small>Save or discard pending changes to use the account controls.</small>}
       {progress && <small role="status">{progress}</small>}
+      <details className="po-advanced">
+        <summary>Advanced settings</summary>
+        <div className="po-options">
       <div className="pr-row">
         <label className="pr-toggle">
           <input
@@ -2310,6 +2314,9 @@ function Editor({
           Refresh
         </button>
       </div>
+      <small>If a provider is unavailable, try the next one you allow.</small>
+      <details className="po-advanced">
+        <summary>Account details and diagnostics</summary>
       <section className="pr-box">
         <button type="button" onClick={()=>void checkAllowance()} disabled={changed || creating || checking}>
           {checking ? 'Checking allowance…' : 'Check ChatGPT allowance'}
@@ -2317,7 +2324,7 @@ function Editor({
         <small>
           {changed || creating
             ? 'Finish or discard pending changes before checking.'
-            : 'Checks sign-in, supported Astra modes and allowance without a model request. Enabled routing checks again before work and holds when credit coverage is unknown.'}
+            : 'Check ChatGPT access and usage without sending a message.'}
         </small>
         {allowance && (
           <div className="pr-result" role="status">
@@ -2340,6 +2347,7 @@ function Editor({
       </section>
       <GoogleStatus project={project} />
       <DirectAccounts project={project} updated={updateAccounts} />
+      </details>
       <ProviderLocalModel
         project={project}
         refresh={async () => {
@@ -2602,6 +2610,8 @@ function Editor({
           </div>
         </div>
       </footer>
+      </div>
+      </details>
     </fieldset>
   )
 }

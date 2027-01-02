@@ -136,3 +136,29 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.po-advanced > summary {
+  padding: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--nav);
+  border-radius: 9px;
+}
+.po-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-top: 12px;
+}
+.po-status[data-ok='true'] { color: var(--sky); }
+.po-overview .po-purpose { align-self: start; }
+.po-overview .po-row { row-gap: 8px; padding-block: 15px; }
+@container providers (min-width: 700px) {
+  .po-overview .po-row {
+    grid-template-columns: 1.1fr 1.7fr 1.3fr;
+    column-gap: 22px;
+  }
+  .po-overview .po-purpose { grid-column: 3; grid-row: 1; }
+  .po-overview .po-reading { grid-column: 2; grid-row: 1 / span 2; }
+  .po-overview .po-tools { grid-column: 1; grid-row: 2; }
+}

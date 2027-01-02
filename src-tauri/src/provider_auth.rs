@@ -37,10 +37,20 @@ pub(crate) fn run(root: &Path, provider: &str, action: &str) -> Result<&'static 
 }
 
 pub(crate) fn confirm(
+    cmd: Command,
+    name: &str,
+    login: bool,
+    before: impl FnOnce() -> Result<()>,
+) -> Result<&'static str> {
+    confirm_with_status(cmd, name, login, before, None)
+}
+
+pub(crate) fn confirm_with_status(
     mut cmd: Command,
     name: &str,
     login: bool,
     before: impl FnOnce() -> Result<()>,
+    signed_in: Option<&dyn Fn() -> bool>,
 ) -> Result<&'static str> {
     let verb = if login {
         "Sign in through your browser"
@@ -64,6 +74,11 @@ pub(crate) fn confirm(
     }
     ensure!(digest()? == original, "CLI changed");
     before()?;
+    let connected = || login && signed_in.is_some_and(|check| check());
+    if connected() {
+        return Ok("done");
+    }
+    ensure!(digest()? == original, "CLI changed");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -90,10 +105,20 @@ pub(crate) fn confirm(
         .stderr(Stdio::null())
         .spawn()?;
     let start = Instant::now();
+    let mut probe = start;
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Ok(if status.success() { "done" } else { "failed" }),
             Ok(None) if start.elapsed() < Duration::from_secs(if login { 180 } else { 20 }) => {
+                // Some CLI versions keep the interactive login process alive after browser approval.
+                if signed_in.is_some() && login && probe.elapsed() >= Duration::from_secs(5) {
+                    if connected() {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Ok("done");
+                    }
+                    probe = Instant::now();
+                }
                 std::thread::sleep(Duration::from_millis(150))
             }
             _ => {

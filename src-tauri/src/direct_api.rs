@@ -67,7 +67,7 @@ mod tests;
 const OPENAI: &str = "openai-astra";
 const DEEPSEEK: &str = "deepseek-api";
 const MAX_RESPONSE: usize = 1024 * 1024;
-const BLOCKED: &str = "No provider-enforced spending bound. Credits-only is unavailable. Windows paid text requires a separate local reservation, overage approval and confirmation for each request.";
+const BLOCKED: &str = "This API cannot enforce a spending bound. Harness can check your account. Paid tasks need a spending limit, permission to allow extra charges and your approval for each request.";
 const VAULT: &str = "Check the OS credential store and save this provider again.";
 const BAD: &str = "Invalid provider configuration.";
 static GATE: RwLock<()> = RwLock::new(());
@@ -81,6 +81,8 @@ static GATE: RwLock<()> = RwLock::new(());
 )]
 pub(crate) enum Request {
     Local {},
+    #[cfg(windows)]
+    TestMessage { lane: String, consent: bool },
     Save {
         lane: String,
         model: String,
@@ -280,6 +282,39 @@ fn load(root: &Path, settings: &Settings, client: &impl Client) -> Result<Secret
 fn process(root: &Path, request: Request, client: &impl Client) -> Result<Value> {
     match request {
         Request::Local {} => return local(root),
+        #[cfg(windows)]
+        Request::TestMessage { lane, consent } => {
+            let name = lane_name(&lane)?;
+            let settings = receipt(root, &lane)?.context("Save an API key first.")?;
+            // This one-time account diagnostic accepts no user text, tools, project or model from IPC.
+            const PROMPT: &str = "Reply only with OK.";
+            let model = &settings.model;
+            let (endpoint, body) = if lane == OPENAI {
+                (Endpoint::Responses, json!({"model":model,"store":false,"input":PROMPT,
+                    "max_output_tokens":16,"tools":[],"stream":false}))
+            } else {
+                (Endpoint::Chat, json!({"model":model,"messages":[{"role":"user","content":PROMPT}],
+                    "thinking":{"type":"disabled"},"max_tokens":16,"stream":false}))
+            };
+            confirm(client, consent, &format!(
+                "Send one paid test to {name} ({model})?\n\nMessage: {PROMPT}\nMaximum output: 16 tokens. No chats or files are sent.\n\nThis can spend API credits or incur charges outside task budgets. The exact cost depends on your provider. This does not enable paid tasks."
+            ))?;
+            let secret = load(root, &settings, client)?;
+            let reply = match protocol::request(client,&secret,endpoint,&serde_json::to_vec(&body)?) {
+                Ok(value) => value,
+                Err(_) => return Ok(json!({"result":"failed"})),
+            };
+            let text = if lane == OPENAI {
+                reply["output"].as_array().into_iter().flatten()
+                    .filter(|m| m["type"]=="message" && m["role"]=="assistant")
+                    .flat_map(|m|m["content"].as_array().into_iter().flatten())
+                    .find(|c|c["type"]=="output_text").and_then(|c|c["text"].as_str())
+            } else {
+                reply.pointer("/choices/0/message/content").and_then(Value::as_str)
+            };
+            let ok = reply["error"].is_null() && text.is_some_and(|s|!s.trim().is_empty());
+            return Ok(json!({"result":if ok {"reply"} else {"noText"}}));
+        }
         Request::Save {
             lane,
             model,

@@ -50,9 +50,9 @@ Open a trusted Roblox project, choose **Roblox Studio controls** and select the 
 
 ## Release policy
 
-Open **Provider usage** to connect accounts, refresh usage or inspect task restrictions. ChatGPT and Antigravity use the shared Codex and Antigravity CLI sessions. Disconnecting signs out other apps using that CLI. For API accounts, Disconnect removes the saved key on this device only. DeepSeek balance lookup requires a separate opt-in. Antigravity can show reported limits but cannot guarantee subscription-only billing for tasks.
+Open **Provider usage** to connect accounts, refresh usage or inspect task restrictions. ChatGPT and Antigravity use the shared Codex and Antigravity CLI sessions. Disconnecting signs out other apps using that CLI. For API accounts, Disconnect removes the saved key on this device only. DeepSeek balance lookup requires a separate opt-in. The last successful connection time is remembered on this device. Refresh to verify current access and usage. Saved timestamps never grant task permissions. Antigravity can show reported limits but cannot guarantee subscription-only billing for tasks.
 
-Version 1.0.6 uses the existing 1.0.x profile. Windows users on the official 1.0.2 through 1.0.5 builds can choose **Settings → App updates → Check now**. Automatic updates use a signed catalog and wait until the app is idle. Earlier versions need a one-time manual upgrade. Back up your closed profile before upgrading. Existing preferences carry over.
+Version 1.0.7 uses the existing 1.0.x profile. Windows users on the official 1.0.2 through 1.0.6 builds can choose **Settings → App updates → Check now**. Automatic updates use a signed catalog and wait until the app is idle. Earlier versions need a one-time manual upgrade. Back up your closed profile before upgrading. Existing preferences carry over.
 
 The [installation guide](docs/install.md) covers verification and recovery. Manual downloads include SHA-256 checksums and have no publisher code signature. The Apple silicon bundle has an ad hoc signature and is unnotarized. Linux and macOS use manual upgrades. Keep the operating system's trust settings in place.
 

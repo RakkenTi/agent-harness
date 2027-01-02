@@ -626,3 +626,26 @@ fn simulated_typed_text_only_rejects_substitution_missing_effort_and_truncation(
     }
     Ok(())
 }
+
+#[cfg(windows)]
+#[test]
+fn test_message_requires_approval_and_never_returns_model_text() -> Result<()> {
+    for lane in [DEEPSEEK,OPENAI] {
+        let dir=tempfile::tempdir()?;
+        let io=Fake::new();
+        process(dir.path(),save(lane,false),&io)?;
+        let send=||process(dir.path(),Request::TestMessage{lane:lane.into(),consent:true},&io);
+        io.accept.set(false);
+        assert!(send().is_err());
+        assert!(io.calls.borrow().is_empty());
+        io.accept.set(true);
+        io.answer(200,json!({"choices":[{"message":{"content":"private"}}],"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"private"}]}]}));
+        assert_eq!(send()?,json!({"result":"reply"}));
+        let calls=io.calls.borrow();
+        assert_eq!(calls.len(),1);
+        let body=&calls[0].1;
+        assert_eq!(body[if lane==OPENAI {"max_output_tokens"}else{"max_tokens"}],16);
+        assert!(body.to_string().contains("Reply only with OK."));
+    }
+    Ok(())
+}

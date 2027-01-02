@@ -276,17 +276,22 @@ fn inspect(mut run: impl FnMut(&[&str]) -> Result<(Option<i32>, String)>) -> Res
 }
 
 pub(crate) fn authenticate(login: bool) -> Result<&'static str> {
-    let _lock = BUSY.try_lock().ok().context(CHECK)?;
+    static AUTH: Mutex<()> = Mutex::new(());
+    let _lock = AUTH.try_lock().ok().context(CHECK)?;
     let Some(path) = installed() else {
         return Ok("missing");
     };
     let hash = fingerprint(&path)?;
     let mut cmd = command(&path, &["--no-server"]);
     cmd.env_remove("CI");
-    crate::provider_auth::confirm(cmd, "Antigravity", login, || {
+    let signed_in = || {
+        installed().as_ref() == Some(&path) && fingerprint(&path).ok() == Some(hash)
+            && matches!(read(command(&path, &["--no-server","login","--status"])), Ok((Some(0), _)))
+    };
+    crate::provider_auth::confirm_with_status(cmd, "Antigravity", login, || {
         ensure!(installed().as_ref() == Some(&path) && fingerprint(&path)? == hash, CHECK);
         Ok(())
-    })
+    }, Some(&signed_in))
 }
 
 pub(crate) fn check() -> Value {

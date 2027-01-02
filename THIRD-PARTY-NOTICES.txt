@@ -1,4 +1,4 @@
-Agent Harness Desktop 1.0.6
+Agent Harness Desktop 1.0.7
 Third-party notices
 ===================
 

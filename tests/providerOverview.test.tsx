@@ -84,8 +84,9 @@ it('checks only by request, keeps connection and routing separate and shares rea
   expect(summary.getByText('72% left')).toBeTruthy()
   expect(summary.getByText('56% left')).toBeTruthy()
   expect(summary.getAllByText(/Resets in/)).toHaveLength(2)
-  expect(summary.getByText('Ready to use')).toBeTruthy()
-  expect(summary.getAllByText('Blocked')).toHaveLength(3)
+  expect(summary.getAllByText('Connected')).toHaveLength(3)
+  expect(summary.queryByText('Blocked')).toBeNull()
+  expect(summary.getByText(/Usage only/)).toBeTruthy()
   expect(ipc.mock.calls.map((c) => c[0])).toEqual([
     'providers',
     'provider_check',
@@ -149,9 +150,9 @@ it('connects a subscription, surfaces billing restrictions and confirms disconne
   render(<Providers project="login" />)
   const row = within(await screen.findByLabelText('OpenAI ChatGPT subscription'))
   fireEvent.click(row.getByText('Connect'))
-  await row.findByText('Signed in')
-  expect(row.getByText('Task access unknown')).toBeTruthy()
-  expect(row.getByText(/Tasks could spend extra credits/)).toBeTruthy()
+  await row.findByText('Connected')
+  expect(row.queryByText('Task access unknown')).toBeNull()
+  expect(row.getByText(/Extra charges are possible/)).toBeTruthy()
   expect(ipc.mock.calls[1]).toEqual([
     'provider_auth',
     { provider: 'chatgpt-astra', action: 'connect' },
@@ -159,8 +160,8 @@ it('connects a subscription, surfaces billing restrictions and confirms disconne
   fireEvent.click(row.getByText('Disconnect'))
   await row.findByText(/Account unchanged/)
   fireEvent.click(row.getByText('Disconnect'))
-  await row.findByText('Signed out')
-  expect(row.queryByText('Signed in')).toBeNull()
+  await row.findByText('Not connected')
+  expect(row.queryByText('Connected')).toBeNull()
 })
 it('offers installation help for a missing Google CLI without starting tasks', async () => {
   ipc
@@ -176,7 +177,7 @@ it('offers installation help for a missing Google CLI without starting tasks', a
     'provider_auth',
     { provider: 'google-neon', action: 'install' },
   ])
-  expect(row.getByText(/Usage only/)).toBeTruthy()
+  expect(row.getByText(/Install the CLI/)).toBeTruthy()
 })
 it('opens a scoped inline key form and requires consent for storage', async () => {
   const blank = { ...account, configured: false, model: '', allowBalance: false }
@@ -199,7 +200,7 @@ it('opens a scoped inline key form and requires consent for storage', async () =
   expect((row.getByText('Save key') as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(row.getByLabelText(/Store this key/))
   fireEvent.click(row.getByText('Save key'))
-  await row.findByText('Key saved')
+  await row.findByText(/Check needed/)
   expect((key as HTMLInputElement).value).toBe('')
   fireEvent.click(row.getByText('Disconnect'))
   await row.findByText('Remove local key')
@@ -209,4 +210,58 @@ it('opens a scoped inline key form and requires consent for storage', async () =
     'direct_api',
     'direct_api',
   ])
+})
+
+it('shows previous sign-in after restart without a request or task permission', async () => {
+  localStorage.clear()
+  const { publishReading } = await import('../src/ProviderOverview')
+  publishReading('before-restart', 'chatgpt-astra', {
+    at: Date.now(),
+    verified: true,
+    connection: 'Signed in',
+    note: 'private',
+    balance: 'USD 19',
+  })
+  ipc.mockResolvedValueOnce(settings)
+  render(<Providers project="after-restart" />)
+  const row = within(await screen.findByLabelText('OpenAI ChatGPT subscription'))
+  expect(row.getByText(/Previously connected/)).toBeTruthy()
+  expect(row.queryByText('Ready to use')).toBeNull()
+  expect(JSON.stringify(localStorage)).not.toMatch(/private|USD 19|before-restart/)
+  expect(ipc).toHaveBeenCalledTimes(1)
+  localStorage.clear()
+})
+it('hides a prior missing CLI warning while retrying and offers a way out', async () => {
+  ipc
+    .mockResolvedValueOnce(settings)
+    .mockResolvedValueOnce({ status: 'missing' })
+    .mockReturnValueOnce(new Promise(() => {}))
+  render(<Providers project="retry-connection" />)
+  const row = within(await screen.findByLabelText('Antigravity Google subscription'))
+  fireEvent.click(row.getByText('Connect'))
+  await row.findByText('CLI missing')
+  fireEvent.click(row.getByText('Connect'))
+  expect(row.queryByText('CLI missing')).toBeNull()
+  fireEvent.click(row.getByText('Stop waiting'))
+  expect((row.getByText('Refresh') as HTMLButtonElement).disabled).toBe(false)
+})
+
+it('sends a sample only on its own button, without any user prompt, and shows a concise reply', async () => {
+  ipc
+    .mockResolvedValueOnce({
+      ...settings,
+      lanes: settings.lanes.map((l) => ({ ...l, supportsDirect: true })),
+    })
+    .mockResolvedValueOnce({ result: 'reply' })
+  render(<Providers project="sample" />)
+  const row = within(await screen.findByLabelText('DeepSeek API credits'))
+  expect(ipc).toHaveBeenCalledTimes(1)
+  fireEvent.click(row.getByText(/Test message/))
+  await row.findByText('Test passed. The model replied.')
+  expect(ipc.mock.calls[1]).toEqual([
+    'direct_api',
+    { request: { op: 'testMessage', lane: 'deepseek-api', consent: true } },
+  ])
+  expect(row.getByText('Connected')).toBeTruthy()
+  expect(document.querySelector('.po-advanced')?.hasAttribute('open')).toBe(false)
 })

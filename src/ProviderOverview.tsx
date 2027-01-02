@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useRef, useEffect, useState, useSyncExternalStore } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ReactNode } from 'react'
 import { Gauge, RefreshCw } from 'lucide-react'
@@ -16,6 +16,7 @@ export type Reading = {
 }
 type Lane = {
   id: string
+  supportsDirect?: boolean
   available: boolean
   reason: string
   directSetup?: { status: string; model?: string }
@@ -28,7 +29,24 @@ const services = [
   ['openai-astra', 'OpenAI', 'API key'],
 ] as const
 
-// Account checks live only in this window. Never cache IPC envelopes or keys.
+// Only the timestamp survives restart. Never restore routing evidence or account data.
+function lastSeen(id: string) {
+  try {
+    const at = Number(localStorage.getItem('agent.provider.last.' + id))
+    if (Number.isSafeInteger(at) && at > 0 && at <= Date.now()) return new Date(at).toLocaleString()
+  } catch {
+    /* Storage is optional. */
+  }
+}
+function remember(id: string, at?: number) {
+  try {
+    const key = 'agent.provider.last.' + id
+    if (at) localStorage.setItem(key, String(at))
+    else localStorage.removeItem(key)
+  } catch {
+    /* Storage is optional. */
+  }
+}
 const cache = new Map<string, Readings>()
 const listeners = new Set<() => void>()
 const empty: Readings = {}
@@ -39,10 +57,17 @@ function subscribe(fn: () => void) {
   }
 }
 export function publishReading(project = '', id: string, reading?: Reading) {
+  if (reading?.verified) remember(id, reading.at)
+  else if (!reading || ['Signed out', 'CLI missing'].includes(reading.connection)) remember(id)
   cache.set(project, { ...cache.get(project), [id]: reading })
   listeners.forEach((fn) => fn())
 }
-export function clearApiReadings() {
+export function clearApiReadings(id?: string) {
+  if (id) {
+    remember(id)
+    for (const key of cache.keys()) publishReading(key, id)
+    return
+  }
   for (const key of cache.keys()) {
     publishReading(key, 'openai-astra')
     publishReading(key, 'deepseek-api')
@@ -216,14 +241,50 @@ export function ProviderOverview({
   const data = useReadings(project)
   const [panel, select] = useState<Panel>()
   const [manage, setManage] = useState<Subscription>()
+  const generation = useRef(0)
+  const [connecting, setConnecting] = useState<Subscription>()
   const [pending, setPending] = useState<Subscription>()
   const [message, notify] = useState<{ id: Subscription; text: string }>()
-  const locked = disabled || !!pending
+  const [testing, test] = useState<ApiId>()
+  const [testResult, showTest] = useState<{ id: ApiId; text: string }>()
+  const locked = disabled || !!pending || !!testing
+  async function sample(id: ApiId, model?: string) {
+    if (locked) return
+    test(id)
+    showTest(undefined)
+    try {
+      const result = await invoke<{ result: string }>('direct_api', {
+        request: { op: 'testMessage', lane: id, consent: true },
+      })
+      if (result.result === 'reply') {
+        publishReading(project, id, {
+          at: Date.now(),
+          connection: 'Connected',
+          verified: true,
+          model,
+        })
+        showTest({ id, text: 'Test passed. The model replied.' })
+      } else
+        showTest({
+          id,
+          text:
+            result.result === 'noText'
+              ? 'The API responded without text. The test may still cost credits.'
+              : 'Test failed. Check the key, model access and remaining credits.',
+        })
+    } catch {
+      showTest({ id, text: 'Test cancelled or unavailable.' })
+    } finally {
+      test(undefined)
+    }
+  }
   async function subscription(
     id: Subscription,
     action: 'connect' | 'disconnect' | 'install' | 'refresh',
   ) {
     if (locked) return
+    const token = ++generation.current
+    setConnecting(action === 'connect' ? id : undefined)
     setPending(id)
     notify(undefined)
     try {
@@ -232,6 +293,8 @@ export function ProviderOverview({
         provider: id,
         action,
       })
+      if (token !== generation.current) return
+      setConnecting(undefined)
       if (status === 'done' || status === 'failed' || status === 'missing') {
         for (const key of cache.keys()) publishReading(key, id)
         resetAccount(id)
@@ -255,6 +318,7 @@ export function ProviderOverview({
         else notify({ id, text: 'Signed out of the shared CLI on this device.' })
       } else throw Error()
     } catch {
+      if (token !== generation.current) return
       if (action !== 'install')
         publishReading(project, id, {
           at: Date.now(),
@@ -268,7 +332,10 @@ export function ProviderOverview({
             : 'Could not confirm the account change. Check the CLI and refresh.',
       })
     } finally {
-      setPending(undefined)
+      if (token === generation.current) {
+        setConnecting(undefined)
+        setPending(undefined)
+      }
     }
   }
   const [confirm, ask] = useState(false)
@@ -297,8 +364,7 @@ export function ProviderOverview({
       </div>
       {confirm && (
         <div className="po-consent">
-          Check ChatGPT and Antigravity, then read stored API keys to check configured models and
-          any enabled DeepSeek balance. Approve each native prompt. No model tasks run.
+          Check sign-ins, API access and enabled balances. No test messages will be sent.
           <div className="pr-row">
             <button
               type="button"
@@ -326,56 +392,55 @@ export function ProviderOverview({
           setup && (setup.status !== 'saved' || setup.model !== data[id]?.model)
             ? undefined
             : data[id]
-        const state =
-          r?.connection ??
-          (setup?.status === 'saved'
-            ? 'Key saved'
-            : setup?.status === 'missing'
-              ? 'Not configured'
-              : setup
-                ? 'Invalid setup'
-                : 'Not checked')
+        const seen = !r && (!setup || setup.status === 'saved') ? lastSeen(id) : undefined
         const google = id === 'google-neon'
+        const sub = id === 'chatgpt-astra' || google
+        const missing = connecting !== id && r?.connection === 'CLI missing'
         const stale = r && staleReading(id, r)
-        const sub = id === 'chatgpt-astra' || id === 'google-neon'
-        const missing = state === 'CLI missing'
-        const exhausted = !!r?.limits?.some((l) => !expired(l) && l.left === 0)
-        const ready = !google && lane?.available && !stale && r?.verified && !exhausted
-        const blocked =
-          google ||
-          exhausted ||
-          (setup && setup.status !== 'saved') ||
-          (r && !lane?.available) ||
-          missing ||
-          state === 'Signed out'
-        const routing = blocked
-          ? 'Blocked'
-          : stale
-            ? 'Refresh needed'
-            : ready
-              ? 'Ready to use'
-              : 'Unverified'
-        const reason = google
-          ? 'Usage only. Antigravity cannot rule out extra credit charges for tasks.'
-          : missing
-            ? 'Install the Codex CLI, then connect again.'
-            : state === 'Signed out'
-              ? 'Connect to sign in again.'
-              : setup?.status === 'missing'
-                ? 'Connect with an API key to use this account.'
-                : setup?.status === 'invalid'
-                  ? 'Replace the key or correct the model in Manage.'
-                  : exhausted
-                    ? 'Plan limit reached. Refresh after the reset.'
-                    : !r
-                      ? 'Refresh to check access or connect an account.'
-                      : !r.verified
-                        ? 'Account or model access unconfirmed. Check the account and refresh.'
+        const exhausted = r?.limits?.some((l) => !expired(l) && l.left === 0)
+        const saved = setup?.status === 'saved'
+        const state =
+          connecting === id
+            ? 'Connecting…'
+            : missing
+              ? 'CLI missing'
+              : r?.verified
+                ? 'Connected'
+                : seen
+                  ? 'Previously connected'
+                  : r?.connection === 'Signed out' || setup?.status === 'missing'
+                    ? 'Not connected'
+                    : saved && !r
+                      ? 'Check needed'
+                      : r || setup?.status === 'invalid'
+                        ? 'Check needed'
+                        : 'Not checked'
+        const reason =
+          connecting === id
+            ? ''
+            : missing
+              ? 'Install the CLI, then connect.'
+              : google
+                ? 'Usage only. Google may charge extra for tasks.'
+                : exhausted
+                  ? 'Limit reached. Refresh after reset.'
+                  : setup?.status === 'invalid'
+                    ? 'Replace this key in Manage.'
+                    : !r?.verified
+                      ? seen || saved
+                        ? 'Refresh to verify access.'
+                        : ''
+                      : id === 'chatgpt-astra'
+                        ? r.note?.startsWith('Tasks could')
+                          ? 'Extra charges are possible. Tasks paused.'
+                          : r.note?.startsWith('ChatGPT allowance available')
+                            ? 'Allowance checked again before tasks.'
+                            : !lane?.available
+                              ? 'Refresh to check task access.'
+                              : ''
                         : !lane?.available
-                          ? lane?.reason || 'Task access unavailable. Check routing permissions.'
-                          : stale
-                            ? 'Refresh to verify current availability.'
-                            : ''
+                          ? 'For paid tasks, review Advanced settings → Permissions.'
+                          : ''
         const expanded = sub ? manage === id : panel?.id === id
         return (
           <div
@@ -387,16 +452,18 @@ export function ProviderOverview({
             <div>
               <strong>{name}</strong>
               <small>{kind}</small>
-              <span className="po-status" data-ok={!!r?.verified && !stale}>
+              <span className="po-status" data-ok={!!r?.verified && connecting !== id}>
                 {state}
               </span>
+              {seen && <small>Last checked {seen}</small>}
             </div>
-            <div>
-              <strong className={blocked ? 'po-blocked' : undefined}>{routing}</strong>
-              {missing && google && <small>Install the Antigravity CLI, then connect again.</small>}
+            <div className="po-purpose">
               {reason && <small>{reason}</small>}
-              {r?.note && r.note !== reason && (!sub || !ready) && <small>{r.note}</small>}
-              {stale && blocked && <small>Refresh to recheck the last reported restriction.</small>}
+              {r?.balance === 'Balance checks off' && (
+                <small>
+                  To show credits, choose Manage → Replace key and enable balance lookup.
+                </small>
+              )}
             </div>
             <div className="po-reading">
               {r?.limits?.length ? (
@@ -420,19 +487,17 @@ export function ProviderOverview({
               ) : (
                 <span>
                   {r?.balance ??
-                    (id === 'openai-astra'
-                      ? 'Balance unsupported'
-                      : setup?.status === 'missing'
-                        ? '—'
-                        : id === 'deepseek-api'
-                          ? 'Balance unknown'
-                          : 'Quota unknown')}
+                    (id === 'openai-astra' && saved
+                      ? 'Balance available on OpenAI’s website'
+                      : r?.verified
+                        ? 'Usage unavailable'
+                        : '')}
                 </span>
               )}
               {r && (
                 <small>
                   As of {new Date(r.at).toLocaleTimeString()}
-                  {stale ? ' · Out of date' : ''}
+                  {stale ? ' · Refresh for latest' : ''}
                 </small>
               )}
             </div>
@@ -502,12 +567,46 @@ export function ProviderOverview({
                   >
                     Manage
                   </button>
+                  {saved && lane?.supportsDirect && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => void sample(id, setup?.model)}
+                      >
+                        {testing === id ? 'Testing…' : 'Test message · may cost credits'}
+                      </button>
+                      {testResult?.id === id && <small role="status">{testResult.text}</small>}
+                    </>
+                  )}
                 </>
               )}
             </div>
             {pending === id && (
               <small className="po-wide" role="status">
-                Waiting for confirmation or browser sign-in…
+                {connecting === id ? (
+                  <>
+                    Check the confirmation window and finish sign-in in your browser. If already
+                    signed in, stop waiting and refresh.
+                    <button
+                      type="button"
+                      onClick={() => {
+                        ++generation.current
+                        setConnecting(undefined)
+                        setPending(undefined)
+                        publishReading(project, id)
+                        notify({
+                          id,
+                          text: 'Sign-in may still finish in the browser. Refresh to check your account.',
+                        })
+                      }}
+                    >
+                      Stop waiting
+                    </button>
+                  </>
+                ) : (
+                  'Checking account or waiting for confirmation…'
+                )}
               </small>
             )}
             {message?.id === id && (
